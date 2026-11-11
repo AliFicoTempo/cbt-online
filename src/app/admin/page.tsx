@@ -9,10 +9,7 @@ import {
   LogOut,
   Users,
   Database,
-  Lock,
-  UserCheck,
   AlertCircle,
-  ExternalLink,
   HelpCircle,
 } from 'lucide-react';
 
@@ -22,7 +19,7 @@ export default function AdminPortalPage() {
   const [password, setPassword] = useState<string>('');
   const [loginError, setLoginError] = useState<string>('');
 
-  const [activeTab, setActiveTab] = useState<'peserta' | 'bank_soal'>('peserta');
+  const [activeTab, setActiveTab] = useState<'peserta' | 'bank_soal' | 'pdf_template'>('peserta');
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Answer[]>([]);
@@ -30,41 +27,75 @@ export default function AdminPortalPage() {
   const [loadingParticipants, setLoadingParticipants] = useState<boolean>(false);
   const [syncingData, setSyncingData] = useState<boolean>(false);
   const [syncMessage, setSyncMessage] = useState<string>('');
+  const [htmlTemplate, setHtmlTemplate] = useState<string>('');
+  const [cssTemplate, setCssTemplate] = useState<string>('');
+  const [templateLoading, setTemplateLoading] = useState<boolean>(false);
+  const [templateMessage, setTemplateMessage] = useState<string>('');
 
-  // 1. Login Handler
+  const loadTemplate = async () => {
+    setTemplateLoading(true);
+    try {
+      const response = await fetch('/api/pdf-template', { cache: 'no-store' });
+      const json = await response.json();
+      if (!response.ok || !json.success) {
+        throw new Error(json.error || 'Gagal memuat template PDF.');
+      }
+      setHtmlTemplate(json.data.html_template);
+      setCssTemplate(json.data.css_template);
+      setTemplateMessage('');
+    } catch (error: unknown) {
+      setTemplateMessage(error instanceof Error ? error.message : 'Gagal memuat template PDF.');
+    } finally {
+      setTemplateLoading(false);
+    }
+  };
+
+  const loadDashboard = () => {
+    setIsAuthenticated(true);
+    void fetchParticipants();
+    void handleSyncData();
+    void loadTemplate();
+  };
+
+  // Verify admin credentials on the server and establish a secure session cookie.
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
 
-    if (username === 'alifico' && password === 'Vinolia13!') {
+    try {
+      const response = await fetch('/api/admin/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const json = await response.json();
+      if (!response.ok || !json.success) {
+        throw new Error(json.error || 'Username atau password admin salah.');
+      }
       sounds.playSuccess();
-      setIsAuthenticated(true);
-      // Auto fetch data awal saat admin berhasil login
-      fetchParticipants();
-      handleSyncData();
-    } else {
+      loadDashboard();
+    } catch (error: unknown) {
       sounds.playPop();
-      setLoginError('Username atau Password admin salah!');
+      setLoginError(error instanceof Error ? error.message : 'Login admin gagal.');
     }
   };
 
-  // 2. Fetch Data Peserta (db_peserta)
   const fetchParticipants = async () => {
     setLoadingParticipants(true);
     try {
       const res = await fetch('/api/participants', { cache: 'no-store' });
       const json = await res.json();
-      if (json.success) {
-        setParticipants(json.data);
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Gagal mengambil data peserta dari PostgreSQL.');
       }
-    } catch {
-      alert('Gagal mengambil data peserta dari Google Spreadsheet');
+      setParticipants(json.data);
+    } catch (error: unknown) {
+      setSyncMessage(error instanceof Error ? error.message : 'Gagal mengambil data peserta.');
     } finally {
       setLoadingParticipants(false);
     }
   };
 
-  // 3. Tombol "Sinkronisasi Data" (db_question & db_answer)
   const handleSyncData = async () => {
     sounds.playPop();
     setSyncingData(true);
@@ -73,25 +104,45 @@ export default function AdminPortalPage() {
     try {
       const res = await fetch('/api/questions', { cache: 'no-store' });
       const json = await res.json();
-      if (json.success) {
-        setQuestions(json.data.questions);
-        setAnswers(json.data.answers);
-        setSyncMessage(`Sinkronisasi Sukses: ${json.data.questions.length} Soal, ${json.data.answers.length} Pilihan`);
-        sounds.playSuccess();
-        setTimeout(() => setSyncMessage(''), 5000);
-      } else {
-        setSyncMessage('Gagal sinkronisasi data dari spreadsheet');
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Gagal memuat soal dari PostgreSQL.');
       }
-    } catch {
-      setSyncMessage('Terjadi kesalahan koneksi saat sinkronisasi');
+      setQuestions(json.data.questions);
+      setAnswers(json.data.answers);
+      setSyncMessage(`Database: ${json.data.questions.length} soal, ${json.data.answers.length} pilihan`);
+      sounds.playSuccess();
+      setTimeout(() => setSyncMessage(''), 5000);
+    } catch (error: unknown) {
+      setSyncMessage(error instanceof Error ? error.message : 'Gagal memuat bank soal.');
     } finally {
       setSyncingData(false);
     }
   };
 
-  // 4. Logout Handler
+  const handleSaveTemplate = async () => {
+    setTemplateLoading(true);
+    setTemplateMessage('');
+    try {
+      const response = await fetch('/api/pdf-template', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ html_template: htmlTemplate, css_template: cssTemplate }),
+      });
+      const json = await response.json();
+      if (!response.ok || !json.success) {
+        throw new Error(json.error || 'Gagal menyimpan template PDF.');
+      }
+      setTemplateMessage(json.message);
+    } catch (error: unknown) {
+      setTemplateMessage(error instanceof Error ? error.message : 'Gagal menyimpan template PDF.');
+    } finally {
+      setTemplateLoading(false);
+    }
+  };
+
   const handleLogout = () => {
     sounds.playPop();
+    void fetch('/api/admin/session', { method: 'DELETE' });
     setIsAuthenticated(false);
     setUsername('');
     setPassword('');
@@ -124,7 +175,7 @@ export default function AdminPortalPage() {
                 <input
                   type="text"
                   required
-                  placeholder="alifico"
+                  placeholder="Username admin"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="w-full border-2 border-black p-2.5 font-bold text-sm outline-none focus:bg-yellow-50 focus:shadow-[2px_2px_0px_#000] transition-all"
@@ -168,12 +219,12 @@ export default function AdminPortalPage() {
             CBT Admin Portal
           </div>
           <span className="font-bold text-xs text-neutral-500 hidden md:inline">
-            Mode Desktop Management
+            Data tersimpan di PostgreSQL
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* Tombol Sinkronisasi Data */}
+          {/* Reload published question data. */}
           <button
             type="button"
             onClick={handleSyncData}
@@ -181,7 +232,7 @@ export default function AdminPortalPage() {
             className="flex items-center gap-2 bg-[#00F0FF] text-black border-2 border-black px-3.5 py-1.5 font-black text-xs uppercase shadow-[2px_2px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${syncingData ? 'animate-spin' : ''}`} />
-            <span>{syncingData ? 'Sinkronisasi...' : 'Sinkronisasi Data'}</span>
+            <span>{syncingData ? 'Memuat...' : 'Muat Ulang Soal'}</span>
           </button>
 
           {/* Notifikasi Sinkronisasi */}
@@ -217,7 +268,7 @@ export default function AdminPortalPage() {
             }`}
           >
             <Users className="w-4 h-4" />
-            <span>Data Peserta (db_peserta)</span>
+            <span>Data Peserta (db_participants)</span>
           </button>
 
           <button
@@ -230,7 +281,19 @@ export default function AdminPortalPage() {
             }`}
           >
             <Database className="w-4 h-4" />
-            <span>Preview Soal Terhubung ({questions.length})</span>
+            <span>Bank Soal ({questions.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('pdf_template')}
+            className={`px-4 py-2 border-2 border-black font-black text-xs uppercase flex items-center gap-2 transition-all cursor-pointer ${
+              activeTab === 'pdf_template'
+                ? 'bg-[#FFE600] shadow-[3px_3px_0px_#000]'
+                : 'bg-neutral-100 hover:bg-neutral-200'
+            }`}
+          >
+            <HelpCircle className="w-4 h-4" />
+            <span>Template PDF</span>
           </button>
         </div>
 
@@ -243,27 +306,18 @@ export default function AdminPortalPage() {
           />
         )}
 
-        {/* Tab 2: Preview Bank Soal yang Tersinkron dari Spreadsheet */}
+        {/* Tab 2: Published questions and answers from PostgreSQL */}
         {activeTab === 'bank_soal' && (
           <div className="space-y-4">
             <div className="flex items-center justify-between bg-[#FFFDF0] border-2 border-black p-3">
               <span className="font-bold text-xs">
-                Data pertanyaan dan jawaban ini diambil langsung dari sheet <b>db_question</b> dan <b>db_answer</b>.
+                Soal dan pilihan yang tampil pada tes berasal dari tabel <b>db_question</b> dan <b>db_answer</b>.
               </span>
-              <a
-                href="https://docs.google.com/spreadsheets/d/1GpPO0buWeo0t7guojF0ocNzZiUU72kZ7NrIY5mLAwgQ/edit"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 bg-[#FFE600] border-2 border-black px-3 py-1 font-black text-xs uppercase shadow-[2px_2px_0px_#000]"
-              >
-                <span>Buka Google Spreadsheet</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
             </div>
 
             {questions.length === 0 ? (
               <div className="p-8 border-2 border-dashed border-black text-center font-bold text-neutral-500">
-                Belum ada data soal yang tersinkron. Klik tombol &quot;Sinkronisasi Data&quot; di atas.
+                Belum ada soal terbit pada PostgreSQL.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -318,6 +372,61 @@ export default function AdminPortalPage() {
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {activeTab === 'pdf_template' && (
+          <div className="space-y-4">
+            <p className="border-2 border-black bg-[#FFFDF0] p-3 text-sm font-bold">
+              Atur HTML dan CSS PDF. Placeholder yang tersedia: {'{{nama_lengkap}}'}, {'{{participant_id}}'},
+              {' {{tanggal_lahir}}'}, {' {{tanggal_hasil}}'}, dan {'{{final_score}}'}.
+            </p>
+            {templateMessage && (
+              <p role="status" className="border-2 border-black bg-[#FFE600] p-3 text-sm font-bold">
+                {templateMessage}
+              </p>
+            )}
+            <div className="grid gap-4 lg:grid-cols-2">
+              <label className="space-y-2 text-xs font-black uppercase">
+                HTML Template
+                <textarea
+                  value={htmlTemplate}
+                  onChange={(event) => setHtmlTemplate(event.target.value)}
+                  disabled={templateLoading}
+                  rows={18}
+                  className="w-full border-2 border-black p-3 font-mono text-xs font-normal normal-case"
+                  spellCheck={false}
+                />
+              </label>
+              <label className="space-y-2 text-xs font-black uppercase">
+                CSS Template
+                <textarea
+                  value={cssTemplate}
+                  onChange={(event) => setCssTemplate(event.target.value)}
+                  disabled={templateLoading}
+                  rows={18}
+                  className="w-full border-2 border-black p-3 font-mono text-xs font-normal normal-case"
+                  spellCheck={false}
+                />
+              </label>
+            </div>
+            <div className="space-y-2">
+              <h2 className="font-black uppercase">Pratinjau HTML</h2>
+              <iframe
+                title="Pratinjau template PDF"
+                sandbox=""
+                srcDoc={`<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"><style>${cssTemplate.replace(/<\/style/gi, '<\\/style')}</style></head><body>${htmlTemplate}</body></html>`}
+                className="h-[480px] w-full border-2 border-black bg-white"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={handleSaveTemplate}
+              disabled={templateLoading}
+              className="border-3 border-black bg-[#52FFA8] px-5 py-3 font-black uppercase shadow-[4px_4px_0px_#000] disabled:opacity-50"
+            >
+              {templateLoading ? 'Menyimpan...' : 'Simpan Template PDF'}
+            </button>
           </div>
         )}
       </main>

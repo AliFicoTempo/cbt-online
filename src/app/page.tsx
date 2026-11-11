@@ -25,7 +25,6 @@ const TEST_DURATION_SECONDS = 3600;
 const LEAVE_PENALTY_SECONDS = 600;
 const QUESTION_DURATION_SECONDS = 60;
 const QUESTION_COUNTDOWN_SECONDS = 10;
-const TIMEOUT_ANSWER_ID = 'timeout';
 const PROGRESS_STORAGE_KEY = 'cbt-participant-progress';
 
 interface ParticipantForm {
@@ -49,9 +48,38 @@ interface StoredProgress {
   selectedAnswers: Record<string, string>;
   deadline: number | null;
   questionDeadline: number | null;
-  violations: number;
   violationNoticeOpen: boolean;
   hiddenDuringTest: boolean;
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character] ?? character);
+}
+
+function createPdfDocument(
+  htmlTemplate: string,
+  cssTemplate: string,
+  participant: ParticipantForm,
+  score: string
+): string {
+  const values: Record<string, string> = {
+    nama_lengkap: participant.nama_lengkap,
+    participant_id: participant.user_id,
+    tanggal_lahir: participant.tanggal_lahir,
+    tanggal_hasil: new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date()),
+    final_score: score,
+  };
+  const html = htmlTemplate.replace(/\{\{([a-z_]+)\}\}/gi, (placeholder, key: string) =>
+    Object.hasOwn(values, key) ? escapeHtml(values[key]) : placeholder
+  );
+  const css = cssTemplate.replace(/<\/style/gi, '<\\/style');
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"><style>${css}</style><style>body{width:794px;min-height:1123px;margin:0;background:#fff}#pdf-root{width:794px;min-height:1123px}</style></head><body><div id="pdf-root">${html}</div></body></html>`;
 }
 
 export default function ParticipantPage() {
@@ -63,8 +91,15 @@ export default function ParticipantPage() {
   const [duplicateWarningMessage, setDuplicateWarningMessage] = useState<string>('');
   const [finalScore, setFinalScore] = useState<string | null>(null);
   const [scorePending, setScorePending] = useState<boolean>(false);
+  const [pdfLink, setPdfLink] = useState<string | null>(null);
+  const [pdfStatus, setPdfStatus] = useState<'idle' | 'pending' | 'loading' | 'ready' | 'error'>('idle');
+  const [pdfDocument, setPdfDocument] = useState<string>('');
+  const [pdfError, setPdfError] = useState<string>('');
+  const pdfFrameRef = useRef<HTMLIFrameElement | null>(null);
+  const pdfGenerationStartedRef = useRef(false);
+  const [rulesAccepted, setRulesAccepted] = useState<boolean>(false);
 
-  // Data Soal & Jawaban dari Spreadsheet
+  // Published question and answer data from PostgreSQL.
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
@@ -74,7 +109,6 @@ export default function ParticipantPage() {
   const [deadline, setDeadline] = useState<number | null>(null);
   const [questionDeadline, setQuestionDeadline] = useState<number | null>(null);
   const [questionCountdown, setQuestionCountdown] = useState<number | null>(null);
-  const [violations, setViolations] = useState<number>(0);
   const [violationNoticeOpen, setViolationNoticeOpen] = useState<boolean>(false);
   const [hiddenDuringTest, setHiddenDuringTest] = useState<boolean>(false);
   const [restoreReady, setRestoreReady] = useState<boolean>(false);
@@ -125,7 +159,6 @@ export default function ParticipantPage() {
     selectedAnswers,
     deadline,
     questionDeadline,
-    violations,
     violationNoticeOpen,
     hiddenDuringTest,
   };
@@ -153,7 +186,6 @@ export default function ParticipantPage() {
           setAnswers(progress.answers || []);
           setCurrentIndex(progress.currentIndex || 0);
           setSelectedAnswers(progress.selectedAnswers || {});
-          setViolations(progress.violations || 0);
           setViolationNoticeOpen(Boolean(progress.violationNoticeOpen));
           setHiddenDuringTest(Boolean(progress.hiddenDuringTest));
           if (progress.step === 'test' && Number.isFinite(progress.deadline)) {
@@ -215,7 +247,6 @@ export default function ParticipantPage() {
     selectedAnswers,
     deadline,
     questionDeadline,
-    violations,
     violationNoticeOpen,
     hiddenDuringTest,
   ]);
@@ -243,7 +274,6 @@ export default function ParticipantPage() {
   const applyLeavePenalty = () => {
     hiddenDuringTestRef.current = false;
     setHiddenDuringTest(false);
-    setViolations((count) => count + 1);
     setViolationNoticeOpen(true);
 
     const currentDeadline = deadlineRef.current;
@@ -281,8 +311,14 @@ export default function ParticipantPage() {
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, [restoreReady]);
 
-  // Ambil Data Soal & Pilihan Jawaban dari Google Sheets
-  const fetchQuestionsFromSheets = async (): Promise<boolean> => {
+  useEffect(() => {
+    if (!violationNoticeOpen) return;
+    const timeout = setTimeout(() => setViolationNoticeOpen(false), 3000);
+    return () => clearTimeout(timeout);
+  }, [violationNoticeOpen]);
+
+  // Load the published question bank from PostgreSQL.
+  const fetchQuestionsFromDatabase = async (): Promise<boolean> => {
     try {
       const res = await fetch('/api/questions', { cache: 'no-store' });
       const json = await res.json();
@@ -291,11 +327,11 @@ export default function ParticipantPage() {
         setAnswers(json.data.answers);
         return true;
       } else {
-        setErrorMessage('Daftar pertanyaan belum tersedia di Google Spreadsheet.');
+        setErrorMessage('Daftar pertanyaan belum tersedia di PostgreSQL.');
         return false;
       }
     } catch {
-      setErrorMessage('Gagal menghubungkan ke database soal Google Sheets.');
+      setErrorMessage('Gagal menghubungkan ke database soal PostgreSQL.');
       return false;
     }
   };
@@ -387,23 +423,27 @@ export default function ParticipantPage() {
     e.preventDefault();
     setErrorMessage('');
 
-    // Validasi batas maksimum NIK KTP
-    if (!/^\d{1,16}$/.test(form.nik_ktp.trim())) {
-      setErrorMessage('NIK KTP harus berupa maksimal 16 digit angka.');
+    if (!/^\d{16}$/.test(form.nik_ktp.trim())) {
+      setErrorMessage('NIK KTP harus terdiri tepat dari 16 digit angka.');
       return;
     }
 
-    // Validasi Tanggal Lahir (dd/mm/yyyy)
     const dateRegex = /^(0[1-9]|[12][0-9]|3[01])\/(0[1-9]|1[0-2])\/\d{4}$/;
-    if (!dateRegex.test(form.tanggal_lahir)) {
+    const [day, month, year] = form.tanggal_lahir.split('/').map(Number);
+    const birthDate = new Date(Date.UTC(year, month - 1, day));
+    if (
+      !dateRegex.test(form.tanggal_lahir) ||
+      birthDate.getUTCFullYear() !== year ||
+      birthDate.getUTCMonth() + 1 !== month ||
+      birthDate.getUTCDate() !== day
+    ) {
       setErrorMessage('Format tanggal lahir harus dd/mm/yyyy (contoh: 17/08/1995)');
       return;
     }
 
-    // Validasi nomor telepon (termasuk kode negara)
     const phoneDigits = form.no_telp.replace(/\D/g, '');
-    if (phoneDigits.length < 10 || phoneDigits.length > 13) {
-      setErrorMessage('Nomor telepon harus terdiri dari 10 sampai 13 digit, termasuk kode negara.');
+    if (!/^62\d{10,12}$/.test(phoneDigits)) {
+      setErrorMessage('Nomor telepon harus terdiri dari 12–14 digit angka dan diawali 62.');
       return;
     }
 
@@ -415,15 +455,21 @@ export default function ParticipantPage() {
     sounds.playPop();
     setLoading(true);
 
-    const generatedId = `USR-${Date.now().toString().slice(-6)}`;
+    const generatedId = crypto.randomUUID();
     const newForm = { ...form, user_id: generatedId };
 
     try {
-      // 1. Simpan peserta ke sheet db_peserta
+      const fetchSuccess = await fetchQuestionsFromDatabase();
+      if (!fetchSuccess) return;
+
       const saveRes = await fetch('/api/participants', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newForm),
+        body: JSON.stringify({
+          ...newForm,
+          tanggal_lahir: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+          no_telp: phoneDigits,
+        }),
       });
       const saveJson = await saveRes.json();
 
@@ -439,11 +485,7 @@ export default function ParticipantPage() {
 
       setForm(newForm);
 
-      // 2. Ambil soal ujian terbaru langsung dari spreadsheet
-      const fetchSuccess = await fetchQuestionsFromSheets();
-      if (fetchSuccess) {
-        setStep('description');
-      }
+      setStep('description');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Terjadi kendala saat mengirim data.';
       setErrorMessage(msg);
@@ -454,6 +496,7 @@ export default function ParticipantPage() {
 
   // Masuk ke Halaman Tes
   const handleStartTest = () => {
+    if (!rulesAccepted) return;
     sounds.playSuccess();
     alarmPlayedRef.current = false;
     currentIndexRef.current = 0;
@@ -513,7 +556,7 @@ export default function ParticipantPage() {
     advanceToNextQuestion();
   };
 
-  // Kirim Jawaban Akhir ke Sheet db_jawaban_peserta
+  // Save answered questions and calculate the final score in PostgreSQL.
   const handleFinalSubmit = async () => {
     if (submittingRef.current) return;
     submittingRef.current = true;
@@ -537,7 +580,7 @@ export default function ParticipantPage() {
       const json = await res.json();
       if (json.success) {
         setFinalScore(json.data?.final_score ?? null);
-        setScorePending(!json.data?.final_score);
+        setScorePending(false);
         sounds.playSuccess();
         setStep('finished');
       } else {
@@ -572,7 +615,6 @@ export default function ParticipantPage() {
         body: JSON.stringify({
           user_id: formRef.current?.user_id,
           answers: answersArray,
-          auto_submit: true,
         }),
       });
       const json = await res.json();
@@ -580,7 +622,7 @@ export default function ParticipantPage() {
         throw new Error(json.error || 'Gagal menyimpan jawaban otomatis.');
       }
       setFinalScore(json.data?.final_score ?? null);
-      setScorePending(!json.data?.final_score);
+      setScorePending(false);
       sounds.playSuccess();
       setStep('finished');
     } catch (error) {
@@ -609,64 +651,125 @@ export default function ParticipantPage() {
     const currentQ = questionsRef.current[currentIndexRef.current];
     if (!currentQ) return;
 
-    if (!selectedAnswersRef.current[currentQ.question_id]) {
-      const updatedAnswers = {
-        ...selectedAnswersRef.current,
-        [currentQ.question_id]: TIMEOUT_ANSWER_ID,
-      };
-      selectedAnswersRef.current = updatedAnswers;
-      setSelectedAnswers(updatedAnswers);
-    }
-
     advanceToNextQuestion();
   };
 
   autoSubmitRef.current = handleAutoSubmit;
   questionTimeoutHandlerRef.current = handleQuestionTimeout;
 
+  const handleCreatePdf = async () => {
+    if (pdfGenerationStartedRef.current || !form.user_id || !finalScore) return;
+    const documentBody = pdfFrameRef.current?.contentDocument?.getElementById('pdf-root');
+    if (!documentBody) return;
+
+    pdfGenerationStartedRef.current = true;
+    setPdfStatus('loading');
+    setPdfError('');
+    try {
+      const html2canvas = (await import('html2canvas')).default;
+      const { jsPDF } = await import('jspdf');
+      const canvas = await html2canvas(documentBody, {
+        scale: 2,
+        backgroundColor: '#ffffff',
+        width: 794,
+        windowWidth: 794,
+      });
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageHeight = canvas.width * 297 / 210;
+      const pageCount = Math.ceil(canvas.height / pageHeight);
+
+      for (let page = 0; page < pageCount; page += 1) {
+        const sourceY = page * pageHeight;
+        const sliceHeight = Math.min(pageHeight, canvas.height - sourceY);
+        const pageCanvas = document.createElement('canvas');
+        pageCanvas.width = canvas.width;
+        pageCanvas.height = sliceHeight;
+        const context = pageCanvas.getContext('2d');
+        if (!context) throw new Error('Tidak dapat menyiapkan halaman PDF.');
+        context.drawImage(canvas, 0, sourceY, canvas.width, sliceHeight, 0, 0, canvas.width, sliceHeight);
+
+        if (page > 0) pdf.addPage();
+        pdf.addImage(
+          pageCanvas.toDataURL('image/jpeg', 0.92),
+          'JPEG',
+          0,
+          0,
+          210,
+          sliceHeight * 210 / canvas.width
+        );
+      }
+
+      const formData = new FormData();
+      formData.append('participant_id', form.user_id);
+      formData.append('file', pdf.output('blob'), 'hasil-tes.pdf');
+      const response = await fetch('/api/results/pdf', { method: 'POST', body: formData });
+      const result = await response.json();
+      if (!response.ok || !result.success || !result.data?.pdf_link) {
+        throw new Error(result.error || 'PDF hasil tes gagal diunggah.');
+      }
+      setPdfLink(result.data.pdf_link);
+      setFinalScore(String(result.data.final_score));
+      setPdfStatus('ready');
+    } catch (error: unknown) {
+      setPdfError(error instanceof Error ? error.message : 'PDF hasil tes gagal dibuat.');
+      setPdfStatus('error');
+    } finally {
+      pdfGenerationStartedRef.current = false;
+    }
+  };
+
   useEffect(() => {
-    if (step !== 'finished' || !scorePending || !form.user_id) return;
-
+    if (step !== 'finished' || !form.user_id) return;
     let active = true;
-    let attempts = 0;
-    const maxAttempts = 20;
-    let timeout: ReturnType<typeof setTimeout>;
 
-    const fetchScore = async () => {
-      attempts += 1;
+    const loadResultTemplate = async () => {
       try {
-        const res = await fetch(`/api/participants/${encodeURIComponent(form.user_id)}/score`, {
-          cache: 'no-store',
-        });
-        const json = await res.json();
-        if (!res.ok || !json.success) {
-          throw new Error(json.error || 'Gagal memuat nilai peserta.');
+        const [scoreResponse, templateResponse] = await Promise.all([
+          fetch(`/api/participants/${encodeURIComponent(form.user_id)}/score`, { cache: 'no-store' }),
+          fetch('/api/pdf-template', { cache: 'no-store' }),
+        ]);
+        const [scoreResult, templateResult] = await Promise.all([
+          scoreResponse.json(),
+          templateResponse.json(),
+        ]);
+        if (!scoreResponse.ok || !scoreResult.success) {
+          throw new Error(scoreResult.error || 'Gagal memuat nilai peserta.');
         }
-
-        if (!active) return;
-        const score = json.data?.final_score;
-        if (score !== null && score !== undefined && String(score).trim() !== '') {
-          setFinalScore(String(score).trim());
-          setScorePending(false);
+        if (scoreResult.data?.pdf_link) {
+          if (active) {
+            setPdfLink(scoreResult.data.pdf_link);
+            setFinalScore(String(scoreResult.data.final_score));
+            setPdfStatus('ready');
+          }
           return;
         }
-      } catch (error) {
-        console.error('Gagal mengambil final_score:', error);
-      }
-
-      if (active && attempts < maxAttempts) {
-        timeout = setTimeout(fetchScore, 3000);
-      } else if (active) {
-        setScorePending(false);
+        if (!templateResponse.ok || !templateResult.success) {
+          throw new Error(templateResult.error || 'Gagal memuat template PDF.');
+        }
+        if (active) {
+          const score = String(scoreResult.data.final_score ?? finalScore ?? '');
+          setFinalScore(score);
+          setPdfDocument(createPdfDocument(
+            templateResult.data.html_template,
+            templateResult.data.css_template,
+            form,
+            score
+          ));
+          setPdfStatus('pending');
+        }
+      } catch (error: unknown) {
+        if (active) {
+          setPdfError(error instanceof Error ? error.message : 'Gagal menyiapkan hasil PDF.');
+          setPdfStatus('error');
+        }
       }
     };
 
-    timeout = setTimeout(fetchScore, 1500);
+    void loadResultTemplate();
     return () => {
       active = false;
-      clearTimeout(timeout);
     };
-  }, [step, scorePending, form.user_id]);
+  }, [step, form, finalScore]);
 
   return (
     <div className="min-h-screen bg-[#FFFDF0] text-black font-sans py-6 px-4 flex flex-col justify-center items-center">
@@ -738,10 +841,10 @@ export default function ParticipantPage() {
               </div>
             </div>
 
-            {/* NIK KTP (Maksimal 16 Digit) */}
+            {/* NIK KTP */}
             <div>
               <label className="flex items-center gap-1.5 font-black text-xs uppercase mb-1">
-                <CreditCard className="w-3.5 h-3.5" /> NIK KTP (Maksimal 16 Digit) *
+                <CreditCard className="w-3.5 h-3.5" /> NIK KTP (16 Digit) *
               </label>
               <input
                 type="text"
@@ -841,21 +944,32 @@ export default function ParticipantPage() {
             <div className="flex items-start gap-2.5">
               <ShieldCheck className="w-5 h-5 flex-shrink-0 text-black mt-0.5" />
               <span>
-                Jika hitung mundur berakhir tanpa jawaban, sistem mencatat timeout dan otomatis melanjutkan ke soal berikutnya.
+                Setiap soal memiliki waktu 1 menit. Jika waktu habis, soal otomatis dilewati tanpa menyimpan jawaban.
               </span>
             </div>
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="w-5 h-5 flex-shrink-0 text-[#FF6B8B] mt-0.5" />
               <span>
-                Jika halaman ujian ditinggalkan lalu dibuka kembali, waktu akan dikurangi 10 menit setiap kali.
+                Jika halaman ujian ditinggalkan atau diminimalkan lalu dibuka kembali, waktu dikurangi 10 menit.
               </span>
             </div>
           </div>
 
+          <label className="mb-5 flex items-start gap-3 border-2 border-black p-3 text-sm font-bold">
+            <input
+              type="checkbox"
+              checked={rulesAccepted}
+              onChange={(event) => setRulesAccepted(event.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-black"
+            />
+            <span>Saya telah memahami aturan tes.</span>
+          </label>
+
           <button
             type="button"
             onClick={handleStartTest}
-            className="w-full bg-[#FFE600] text-black border-3 border-black py-4 font-black text-base uppercase tracking-wider shadow-[4px_4px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all flex items-center justify-center gap-2 cursor-pointer"
+            disabled={!rulesAccepted}
+            className="w-full bg-[#FFE600] text-black border-3 border-black py-4 font-black text-base uppercase tracking-wider shadow-[4px_4px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span>Mulai</span>
             <ArrowRight className="w-5 h-5 stroke-[2.5]" />
@@ -956,19 +1070,8 @@ export default function ParticipantPage() {
             </h2>
             <p id="violation-dialog-description" className="mb-5 text-sm font-bold">
               Halaman ujian telah ditinggalkan. Penalti 10 menit telah diterapkan.
-              <br />
-              Total pelanggaran: {violations} kali.
             </p>
-            <button
-              type="button"
-              onClick={() => setViolationNoticeOpen(false)}
-              className="w-full border-3 border-black bg-[#52FFA8] px-5 py-3 font-black uppercase shadow-[4px_4px_0px_#000] transition-all hover:bg-[#38e890] active:translate-x-1 active:translate-y-1 active:shadow-none"
-            >
-              BAIK
-            </button>
-            <p className="mt-3 text-xs font-bold text-neutral-600">
-              Klik area di luar popup atau tombol BAIK untuk menutup.
-            </p>
+            <p className="text-xs font-bold text-neutral-600">Peringatan ini akan tertutup otomatis.</p>
           </div>
         </div>
       )}
@@ -1020,8 +1123,13 @@ export default function ParticipantPage() {
 
           <h1 className="text-2xl font-black uppercase tracking-tight mb-2">Test Selesai!</h1>
           <p className="text-xs md:text-sm font-bold text-neutral-700 leading-relaxed mb-6">
-            Ujian telah ditutup. Jawaban peserta telah dikirim ke Google Spreadsheet.
+            Ujian telah ditutup dan jawaban tersimpan di PostgreSQL.
           </p>
+
+          <div className="mb-4 border-2 border-black bg-[#FFFDF0] p-3.5 text-left">
+            <span className="block text-xs font-black uppercase text-neutral-500">Nama Peserta</span>
+            <span className="font-bold">{form.nama_lengkap}</span>
+          </div>
 
           <div className="bg-[#FFFDF0] border-2 border-black p-3.5 font-mono text-xs font-black uppercase flex items-center justify-between mb-4">
             <span className="text-neutral-500">ID Peserta:</span>
@@ -1069,7 +1177,51 @@ export default function ParticipantPage() {
               </p>
             )}
           </div>
+
+          <div className="mt-4">
+            {pdfStatus === 'ready' && pdfLink ? (
+              <a
+                href={pdfLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                download
+                className="flex w-full items-center justify-center gap-2 border-3 border-black bg-[#00F0FF] px-4 py-3 font-black uppercase shadow-[4px_4px_0px_#000]"
+              >
+                <FileCheck2 className="h-5 w-5" />
+                Download Hasil PDF
+              </a>
+            ) : pdfStatus === 'error' ? (
+              <div className="space-y-3">
+                <p className="border-2 border-black bg-[#FF6B8B] p-3 text-left text-xs font-bold">{pdfError}</p>
+                <button
+                  type="button"
+                  onClick={() => void handleCreatePdf()}
+                  className="w-full border-3 border-black bg-[#FFE600] px-4 py-3 font-black uppercase shadow-[4px_4px_0px_#000]"
+                >
+                  Coba Buat PDF Lagi
+                </button>
+              </div>
+            ) : (
+              <p className="border-2 border-black bg-[#FFFDF0] p-3 text-sm font-bold">
+                {pdfStatus === 'idle' ? 'Menyiapkan hasil PDF...' : 'Membuat dan menyimpan PDF hasil tes...'}
+              </p>
+            )}
+          </div>
         </div>
+      )}
+      {step === 'finished' && pdfDocument && (
+        <iframe
+          ref={pdfFrameRef}
+          srcDoc={pdfDocument}
+          title="Pratinjau hasil tes untuk PDF"
+          sandbox="allow-same-origin"
+          tabIndex={-1}
+          aria-hidden="true"
+          onLoad={() => {
+            if (pdfStatus === 'pending') void handleCreatePdf();
+          }}
+          className="pointer-events-none fixed left-[-10000px] top-0 h-[1123px] w-[794px] border-0"
+        />
       )}
     </div>
   );

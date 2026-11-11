@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
-import { getQuestionsAndAnswers } from '@/lib/sheets';
+import { isAdminRequest } from '@/lib/admin-auth';
+import { getQuestionsAndAnswers } from '@/lib/quiz';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const data = await getQuestionsAndAnswers();
+    if (!isAdminRequest(request)) {
+      data.answers = data.answers.map((answer) => ({ ...answer, is_true: 'FALSE' }));
+    }
     return NextResponse.json(
       {
         success: true,

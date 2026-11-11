@@ -9,8 +9,12 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.0",
+    "bcryptjs": "^3.0.3",
+    "cloudinary": "^2.11.0",
     "clsx": "2.1.1",
-    "googleapis": "185.0.0",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
     "lucide-react": "1.57.0",
     "next": "16.4.1",
     "react": "19.3.1",

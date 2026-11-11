@@ -34,7 +34,7 @@ export default function ParticipantTable({
           </span>
         </div>
 
-        {/* Tombol Update (Refresh Data dari Spreadsheet) */}
+        {/* Reload participant records from PostgreSQL. */}
         <button
           type="button"
           onClick={handleUpdateClick}
@@ -63,7 +63,7 @@ export default function ParticipantTable({
                 final_score
               </th>
               <th className="p-3 border-r-2 border-black font-black uppercase bg-[#00F0FF] text-center">
-                status_test
+                status_result
               </th>
               <th className="p-3 font-black uppercase bg-[#FF6B8B] text-center">
                 result_pdf
@@ -75,14 +75,14 @@ export default function ParticipantTable({
               <tr>
                 <td colSpan={10} className="p-8 text-center font-bold text-neutral-500">
                   {loading
-                    ? 'Sedang mengambil data terbaru dari Google Spreadsheet...'
+                    ? 'Sedang mengambil data terbaru dari PostgreSQL...'
                     : 'Belum ada data peserta yang terdaftar.'}
                 </td>
               </tr>
             ) : (
               participants.map((p) => {
                 const hasScore = p.final_score && p.final_score !== '-';
-                const hasStatus = p.status_test && p.status_test !== '-';
+                const hasStatus = p.status_result && p.status_result !== '-';
                 const hasPdf = p.result_pdf && p.result_pdf !== '-';
 
                 return (
@@ -123,20 +123,20 @@ export default function ParticipantTable({
                       )}
                     </td>
 
-                    {/* Kolom 2: status_test */}
+                    {/* Kolom 2: status_result */}
                     <td className="p-3 border-r-2 border-black text-center text-xs font-black">
                       {hasStatus ? (
-                        p.status_test.toLowerCase() === 'lulus' ? (
+                        p.status_result.toLowerCase() === 'lulus' ? (
                           <span className="inline-block bg-[#52FFA8] text-black border-2 border-black px-2.5 py-0.5 shadow-[1px_1px_0px_#000]">
                             LULUS
                           </span>
-                        ) : p.status_test.toLowerCase() === 'tidak lulus' ? (
+                        ) : p.status_result.toLowerCase() === 'gagal' ? (
                           <span className="inline-block bg-[#FF6B8B] text-black border-2 border-black px-2.5 py-0.5 shadow-[1px_1px_0px_#000]">
-                            TIDAK LULUS
+                            GAGAL
                           </span>
                         ) : (
                           <span className="inline-block bg-neutral-100 border-2 border-black px-2 py-0.5">
-                            {p.status_test}
+                            {p.status_result}
                           </span>
                         )
                       ) : (

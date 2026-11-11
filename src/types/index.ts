@@ -41,7 +41,7 @@ export interface Participant {
   email: string;
   timestamp: string;
   final_score: string;
-  status_test: string;
+  status_result: string;
   result_pdf: string;
 }
 

@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'CBT Online Test',
-  description: 'Aplikasi Ujian Online Responsif berbasis Google Spreadsheet dengan Tema Neo-Brutalism',
+  description: 'Aplikasi ujian online dengan PostgreSQL dan hasil tes PDF',
 };
 
 export const viewport: Viewport = {
