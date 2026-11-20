@@ -10,7 +10,7 @@ import {
   Users,
   Database,
   AlertCircle,
-  HelpCircle,
+  FileText,
 } from 'lucide-react';
 
 export default function AdminPortalPage() {
@@ -292,7 +292,7 @@ export default function AdminPortalPage() {
                 : 'bg-neutral-100 hover:bg-neutral-200'
             }`}
           >
-            <HelpCircle className="w-4 h-4" />
+            <FileText className="w-4 h-4" />
             <span>Template PDF</span>
           </button>
         </div>
@@ -378,8 +378,11 @@ export default function AdminPortalPage() {
         {activeTab === 'pdf_template' && (
           <div className="space-y-4">
             <p className="border-2 border-black bg-[#FFFDF0] p-3 text-sm font-bold">
-              Atur HTML dan CSS PDF. Placeholder yang tersedia: {'{{nama_lengkap}}'}, {'{{participant_id}}'},
-              {' {{tanggal_lahir}}'}, {' {{tanggal_hasil}}'}, dan {'{{final_score}}'}.
+              Template disimpan di PostgreSQL, tabel <b>db_pdf_template</b>. Placeholder:
+              {' {{nama_lengkap}}'}, {' {{participant_id}}'}, {' {{tanggal_lahir}}'},
+              {' {{tanggal_hasil}}'}, {' {{final_score}}'}, {' {{status_result}}'},
+              {' {{participant_header}}'}, dan {' {{questionnaire}}'}. Header peserta,
+              daftar soal, kotak centang, serta warna kunci/jawaban terpilih dibuat otomatis.
             </p>
             {templateMessage && (
               <p role="status" className="border-2 border-black bg-[#FFE600] p-3 text-sm font-bold">
@@ -394,6 +397,7 @@ export default function AdminPortalPage() {
                   onChange={(event) => setHtmlTemplate(event.target.value)}
                   disabled={templateLoading}
                   rows={18}
+                  maxLength={50_000}
                   className="w-full border-2 border-black p-3 font-mono text-xs font-normal normal-case"
                   spellCheck={false}
                 />
@@ -405,6 +409,7 @@ export default function AdminPortalPage() {
                   onChange={(event) => setCssTemplate(event.target.value)}
                   disabled={templateLoading}
                   rows={18}
+                  maxLength={50_000}
                   className="w-full border-2 border-black p-3 font-mono text-xs font-normal normal-case"
                   spellCheck={false}
                 />
@@ -422,13 +427,14 @@ export default function AdminPortalPage() {
             <button
               type="button"
               onClick={handleSaveTemplate}
-              disabled={templateLoading}
+              disabled={templateLoading || htmlTemplate.trim() === ''}
               className="border-3 border-black bg-[#52FFA8] px-5 py-3 font-black uppercase shadow-[4px_4px_0px_#000] disabled:opacity-50"
             >
               {templateLoading ? 'Menyimpan...' : 'Simpan Template PDF'}
             </button>
           </div>
         )}
+
       </main>
     </div>
   );

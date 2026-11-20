@@ -24,115 +24,122 @@ CREATE ROLE "pg_use_reserved_connections";
 CREATE ROLE "pg_write_all_data";
 CREATE ROLE "pg_write_server_files";
 CREATE ROLE "token_roles";
-GRANT SELECT ON "neon_auth"."account" TO "neondb_owner" WITH GRANT OPTION;
 GRANT REFERENCES ON "neon_auth"."account" TO "neondb_owner" WITH GRANT OPTION;
+GRANT SELECT ON "neon_auth"."account" TO "neondb_owner" WITH GRANT OPTION;
 GRANT REFERENCES ON "neon_auth"."invitation" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "neon_auth"."invitation" TO "neondb_owner" WITH GRANT OPTION;
-GRANT REFERENCES ON "neon_auth"."jwks" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "neon_auth"."jwks" TO "neondb_owner" WITH GRANT OPTION;
-GRANT SELECT ON "neon_auth"."member" TO "neondb_owner" WITH GRANT OPTION;
+GRANT REFERENCES ON "neon_auth"."jwks" TO "neondb_owner" WITH GRANT OPTION;
 GRANT REFERENCES ON "neon_auth"."member" TO "neondb_owner" WITH GRANT OPTION;
+GRANT SELECT ON "neon_auth"."member" TO "neondb_owner" WITH GRANT OPTION;
 GRANT REFERENCES ON "neon_auth"."organization" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "neon_auth"."organization" TO "neondb_owner" WITH GRANT OPTION;
 GRANT REFERENCES ON "neon_auth"."project_config" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "neon_auth"."project_config" TO "neondb_owner" WITH GRANT OPTION;
-GRANT REFERENCES ON "neon_auth"."session" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "neon_auth"."session" TO "neondb_owner" WITH GRANT OPTION;
-GRANT REFERENCES ON "neon_auth"."user" TO "neondb_owner" WITH GRANT OPTION;
+GRANT REFERENCES ON "neon_auth"."session" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "neon_auth"."user" TO "neondb_owner" WITH GRANT OPTION;
+GRANT REFERENCES ON "neon_auth"."user" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "neon_auth"."verification" TO "neondb_owner" WITH GRANT OPTION;
 GRANT REFERENCES ON "neon_auth"."verification" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "db_admin" TO "neondb_owner" WITH GRANT OPTION;
-GRANT TRIGGER ON "db_admin" TO "neondb_owner" WITH GRANT OPTION;
-GRANT REFERENCES ON "db_admin" TO "neondb_owner" WITH GRANT OPTION;
-GRANT TRUNCATE ON "db_admin" TO "neondb_owner" WITH GRANT OPTION;
-GRANT DELETE ON "db_admin" TO "neondb_owner" WITH GRANT OPTION;
-GRANT UPDATE ON "db_admin" TO "neondb_owner" WITH GRANT OPTION;
 GRANT INSERT ON "db_admin" TO "neondb_owner" WITH GRANT OPTION;
-GRANT SELECT ON "db_answer" TO "neondb_owner" WITH GRANT OPTION;
-GRANT TRIGGER ON "db_answer" TO "neondb_owner" WITH GRANT OPTION;
+GRANT UPDATE ON "db_admin" TO "neondb_owner" WITH GRANT OPTION;
+GRANT DELETE ON "db_admin" TO "neondb_owner" WITH GRANT OPTION;
+GRANT TRUNCATE ON "db_admin" TO "neondb_owner" WITH GRANT OPTION;
+GRANT REFERENCES ON "db_admin" TO "neondb_owner" WITH GRANT OPTION;
+GRANT TRIGGER ON "db_admin" TO "neondb_owner" WITH GRANT OPTION;
 GRANT REFERENCES ON "db_answer" TO "neondb_owner" WITH GRANT OPTION;
+GRANT TRIGGER ON "db_answer" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRUNCATE ON "db_answer" TO "neondb_owner" WITH GRANT OPTION;
+GRANT INSERT ON "db_answer" TO "neondb_owner" WITH GRANT OPTION;
 GRANT DELETE ON "db_answer" TO "neondb_owner" WITH GRANT OPTION;
 GRANT UPDATE ON "db_answer" TO "neondb_owner" WITH GRANT OPTION;
-GRANT INSERT ON "db_answer" TO "neondb_owner" WITH GRANT OPTION;
-GRANT INSERT ON "db_answer_value" TO "neondb_owner" WITH GRANT OPTION;
-GRANT SELECT ON "db_answer_value" TO "neondb_owner" WITH GRANT OPTION;
-GRANT UPDATE ON "db_answer_value" TO "neondb_owner" WITH GRANT OPTION;
+GRANT SELECT ON "db_answer" TO "neondb_owner" WITH GRANT OPTION;
 GRANT DELETE ON "db_answer_value" TO "neondb_owner" WITH GRANT OPTION;
-GRANT TRUNCATE ON "db_answer_value" TO "neondb_owner" WITH GRANT OPTION;
-GRANT REFERENCES ON "db_answer_value" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRIGGER ON "db_answer_value" TO "neondb_owner" WITH GRANT OPTION;
-GRANT INSERT ON "db_area" TO "neondb_owner" WITH GRANT OPTION;
+GRANT REFERENCES ON "db_answer_value" TO "neondb_owner" WITH GRANT OPTION;
+GRANT TRUNCATE ON "db_answer_value" TO "neondb_owner" WITH GRANT OPTION;
+GRANT UPDATE ON "db_answer_value" TO "neondb_owner" WITH GRANT OPTION;
+GRANT SELECT ON "db_answer_value" TO "neondb_owner" WITH GRANT OPTION;
+GRANT INSERT ON "db_answer_value" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "db_area" TO "neondb_owner" WITH GRANT OPTION;
-GRANT UPDATE ON "db_area" TO "neondb_owner" WITH GRANT OPTION;
-GRANT DELETE ON "db_area" TO "neondb_owner" WITH GRANT OPTION;
-GRANT TRUNCATE ON "db_area" TO "neondb_owner" WITH GRANT OPTION;
-GRANT REFERENCES ON "db_area" TO "neondb_owner" WITH GRANT OPTION;
+GRANT INSERT ON "db_area" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRIGGER ON "db_area" TO "neondb_owner" WITH GRANT OPTION;
+GRANT REFERENCES ON "db_area" TO "neondb_owner" WITH GRANT OPTION;
+GRANT TRUNCATE ON "db_area" TO "neondb_owner" WITH GRANT OPTION;
+GRANT DELETE ON "db_area" TO "neondb_owner" WITH GRANT OPTION;
+GRANT UPDATE ON "db_area" TO "neondb_owner" WITH GRANT OPTION;
+GRANT UPDATE ON "db_category" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "db_category" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRIGGER ON "db_category" TO "neondb_owner" WITH GRANT OPTION;
 GRANT REFERENCES ON "db_category" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRUNCATE ON "db_category" TO "neondb_owner" WITH GRANT OPTION;
 GRANT DELETE ON "db_category" TO "neondb_owner" WITH GRANT OPTION;
-GRANT UPDATE ON "db_category" TO "neondb_owner" WITH GRANT OPTION;
 GRANT INSERT ON "db_category" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRIGGER ON "db_disc" TO "neondb_owner" WITH GRANT OPTION;
+GRANT INSERT ON "db_disc" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "db_disc" TO "neondb_owner" WITH GRANT OPTION;
 GRANT UPDATE ON "db_disc" TO "neondb_owner" WITH GRANT OPTION;
 GRANT DELETE ON "db_disc" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRUNCATE ON "db_disc" TO "neondb_owner" WITH GRANT OPTION;
 GRANT REFERENCES ON "db_disc" TO "neondb_owner" WITH GRANT OPTION;
-GRANT INSERT ON "db_disc" TO "neondb_owner" WITH GRANT OPTION;
+GRANT REFERENCES ON "db_participant_test" TO "neondb_owner" WITH GRANT OPTION;
+GRANT TRIGGER ON "db_participant_test" TO "neondb_owner" WITH GRANT OPTION;
 GRANT INSERT ON "db_participant_test" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "db_participant_test" TO "neondb_owner" WITH GRANT OPTION;
 GRANT UPDATE ON "db_participant_test" TO "neondb_owner" WITH GRANT OPTION;
 GRANT DELETE ON "db_participant_test" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRUNCATE ON "db_participant_test" TO "neondb_owner" WITH GRANT OPTION;
-GRANT REFERENCES ON "db_participant_test" TO "neondb_owner" WITH GRANT OPTION;
-GRANT TRIGGER ON "db_participant_test" TO "neondb_owner" WITH GRANT OPTION;
-GRANT INSERT ON "db_participants" TO "neondb_owner" WITH GRANT OPTION;
-GRANT TRIGGER ON "db_participants" TO "neondb_owner" WITH GRANT OPTION;
 GRANT REFERENCES ON "db_participants" TO "neondb_owner" WITH GRANT OPTION;
-GRANT TRUNCATE ON "db_participants" TO "neondb_owner" WITH GRANT OPTION;
-GRANT DELETE ON "db_participants" TO "neondb_owner" WITH GRANT OPTION;
-GRANT UPDATE ON "db_participants" TO "neondb_owner" WITH GRANT OPTION;
+GRANT INSERT ON "db_participants" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "db_participants" TO "neondb_owner" WITH GRANT OPTION;
-GRANT UPDATE ON "db_participants_answer" TO "neondb_owner" WITH GRANT OPTION;
+GRANT UPDATE ON "db_participants" TO "neondb_owner" WITH GRANT OPTION;
+GRANT DELETE ON "db_participants" TO "neondb_owner" WITH GRANT OPTION;
+GRANT TRUNCATE ON "db_participants" TO "neondb_owner" WITH GRANT OPTION;
+GRANT TRIGGER ON "db_participants" TO "neondb_owner" WITH GRANT OPTION;
 GRANT INSERT ON "db_participants_answer" TO "neondb_owner" WITH GRANT OPTION;
-GRANT SELECT ON "db_participants_answer" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRIGGER ON "db_participants_answer" TO "neondb_owner" WITH GRANT OPTION;
 GRANT REFERENCES ON "db_participants_answer" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRUNCATE ON "db_participants_answer" TO "neondb_owner" WITH GRANT OPTION;
 GRANT DELETE ON "db_participants_answer" TO "neondb_owner" WITH GRANT OPTION;
+GRANT UPDATE ON "db_participants_answer" TO "neondb_owner" WITH GRANT OPTION;
+GRANT SELECT ON "db_participants_answer" TO "neondb_owner" WITH GRANT OPTION;
+GRANT TRIGGER ON "db_pdf_template" TO "neondb_owner" WITH GRANT OPTION;
+GRANT INSERT ON "db_pdf_template" TO "neondb_owner" WITH GRANT OPTION;
+GRANT SELECT ON "db_pdf_template" TO "neondb_owner" WITH GRANT OPTION;
+GRANT UPDATE ON "db_pdf_template" TO "neondb_owner" WITH GRANT OPTION;
+GRANT DELETE ON "db_pdf_template" TO "neondb_owner" WITH GRANT OPTION;
+GRANT TRUNCATE ON "db_pdf_template" TO "neondb_owner" WITH GRANT OPTION;
+GRANT REFERENCES ON "db_pdf_template" TO "neondb_owner" WITH GRANT OPTION;
+GRANT REFERENCES ON "db_question" TO "neondb_owner" WITH GRANT OPTION;
+GRANT TRIGGER ON "db_question" TO "neondb_owner" WITH GRANT OPTION;
 GRANT INSERT ON "db_question" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "db_question" TO "neondb_owner" WITH GRANT OPTION;
 GRANT UPDATE ON "db_question" TO "neondb_owner" WITH GRANT OPTION;
 GRANT DELETE ON "db_question" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRUNCATE ON "db_question" TO "neondb_owner" WITH GRANT OPTION;
-GRANT REFERENCES ON "db_question" TO "neondb_owner" WITH GRANT OPTION;
-GRANT TRIGGER ON "db_question" TO "neondb_owner" WITH GRANT OPTION;
-GRANT SELECT ON "db_question_type" TO "neondb_owner" WITH GRANT OPTION;
-GRANT INSERT ON "db_question_type" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRIGGER ON "db_question_type" TO "neondb_owner" WITH GRANT OPTION;
 GRANT REFERENCES ON "db_question_type" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRUNCATE ON "db_question_type" TO "neondb_owner" WITH GRANT OPTION;
 GRANT DELETE ON "db_question_type" TO "neondb_owner" WITH GRANT OPTION;
 GRANT UPDATE ON "db_question_type" TO "neondb_owner" WITH GRANT OPTION;
+GRANT SELECT ON "db_question_type" TO "neondb_owner" WITH GRANT OPTION;
+GRANT INSERT ON "db_question_type" TO "neondb_owner" WITH GRANT OPTION;
 GRANT INSERT ON "db_results" TO "neondb_owner" WITH GRANT OPTION;
-GRANT TRIGGER ON "db_results" TO "neondb_owner" WITH GRANT OPTION;
-GRANT REFERENCES ON "db_results" TO "neondb_owner" WITH GRANT OPTION;
-GRANT TRUNCATE ON "db_results" TO "neondb_owner" WITH GRANT OPTION;
-GRANT DELETE ON "db_results" TO "neondb_owner" WITH GRANT OPTION;
-GRANT UPDATE ON "db_results" TO "neondb_owner" WITH GRANT OPTION;
 GRANT SELECT ON "db_results" TO "neondb_owner" WITH GRANT OPTION;
-GRANT SELECT ON "db_subcat" TO "neondb_owner" WITH GRANT OPTION;
-GRANT INSERT ON "db_subcat" TO "neondb_owner" WITH GRANT OPTION;
+GRANT UPDATE ON "db_results" TO "neondb_owner" WITH GRANT OPTION;
+GRANT DELETE ON "db_results" TO "neondb_owner" WITH GRANT OPTION;
+GRANT TRUNCATE ON "db_results" TO "neondb_owner" WITH GRANT OPTION;
+GRANT REFERENCES ON "db_results" TO "neondb_owner" WITH GRANT OPTION;
+GRANT TRIGGER ON "db_results" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRIGGER ON "db_subcat" TO "neondb_owner" WITH GRANT OPTION;
 GRANT REFERENCES ON "db_subcat" TO "neondb_owner" WITH GRANT OPTION;
 GRANT TRUNCATE ON "db_subcat" TO "neondb_owner" WITH GRANT OPTION;
 GRANT DELETE ON "db_subcat" TO "neondb_owner" WITH GRANT OPTION;
 GRANT UPDATE ON "db_subcat" TO "neondb_owner" WITH GRANT OPTION;
+GRANT SELECT ON "db_subcat" TO "neondb_owner" WITH GRANT OPTION;
+GRANT INSERT ON "db_subcat" TO "neondb_owner" WITH GRANT OPTION;
 CREATE TABLE "db_admin" (
 	"admin_id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 	"admin_slot" smallint DEFAULT 1 NOT NULL CONSTRAINT "uq_db_admin_slot" UNIQUE,
@@ -238,6 +245,13 @@ CREATE TABLE "db_participants_answer" (
 	CONSTRAINT "chk_participant_answer_option" CHECK ((btrim((answer_id)::text) <> ''::text)),
 	CONSTRAINT "chk_participant_answer_question" CHECK ((btrim((question_id)::text) <> ''::text))
 );
+CREATE TABLE "db_pdf_template" (
+	"template_id" smallint PRIMARY KEY DEFAULT 1,
+	"html_template" text NOT NULL,
+	"css_template" text DEFAULT '' NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+	CONSTRAINT "db_pdf_template_template_id_check" CHECK ((template_id = 1))
+);
 CREATE TABLE "db_question" (
 	"question_id" varchar(10) PRIMARY KEY,
 	"type_id" varchar(5) NOT NULL,
@@ -263,9 +277,11 @@ CREATE TABLE "db_results" (
 	"result_id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 	"participant_id" uuid NOT NULL CONSTRAINT "db_results_participant_id_key" UNIQUE,
 	"final_score" numeric(5, 2) NOT NULL,
-	"status_result" varchar(5) GENERATED ALWAYS AS (
-		CASE WHEN final_score < 75 THEN 'gagal' ELSE 'lulus' END
-	) STORED NOT NULL,
+	"status_result" text GENERATED ALWAYS AS (
+CASE
+    WHEN (final_score < (75)::numeric) THEN 'gagal'::text
+    ELSE 'lulus'::text
+END) STORED,
 	"pdf_link" text NOT NULL,
 	"pdf_hash" varchar(64) NOT NULL,
 	"created_at" timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
@@ -407,6 +423,7 @@ CREATE UNIQUE INDEX "db_participants_answer_pkey" ON "db_participants_answer" ("
 CREATE INDEX "idx_part_ans_answer" ON "db_participants_answer" ("answer_id");
 CREATE INDEX "idx_part_ans_answered_at" ON "db_participants_answer" ("answered_at");
 CREATE INDEX "idx_part_ans_question" ON "db_participants_answer" ("question_id");
+CREATE UNIQUE INDEX "db_pdf_template_pkey" ON "db_pdf_template" ("template_id");
 CREATE UNIQUE INDEX "db_question_pkey" ON "db_question" ("question_id");
 CREATE INDEX "idx_question_is_scored" ON "db_question" ("is_scored");
 CREATE INDEX "idx_question_status" ON "db_question" ("status");

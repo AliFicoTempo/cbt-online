@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Question, Answer } from '@/types';
 import { sounds } from '@/lib/audio';
+import { DEFAULT_PDF_CSS_TEMPLATE } from '@/lib/pdf-template';
 import Timer from '@/components/test/Timer';
 import QuestionCard from '@/components/test/QuestionCard';
 import {
@@ -62,24 +63,143 @@ function escapeHtml(value: string): string {
   })[character] ?? character);
 }
 
+function getPdfImageUrl(value: string): string {
+  const imageUrl = value.trim();
+  if (!imageUrl) return '';
+  if (/^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(imageUrl)) return imageUrl;
+
+  try {
+    const url = new URL(imageUrl, window.location.origin);
+    return url.protocol === 'https:' || url.origin === window.location.origin ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+function createParticipantHeader(participant: ParticipantForm): string {
+  const fields: Array<[string, string]> = [
+    ['Nama lengkap', participant.nama_lengkap],
+    ['ID peserta', participant.user_id],
+    ['NIK', participant.nik_ktp],
+    ['Tempat / tanggal lahir', `${participant.tempat_lahir}, ${participant.tanggal_lahir}`],
+    ['Alamat', participant.alamat_lengkap],
+    ['No. telepon', participant.no_telp],
+    ['Email', participant.email],
+  ];
+
+  return `<section class="pdf-participant">${fields.map(([label, value]) => `
+    <div class="pdf-participant__item">
+      <span class="pdf-participant__label">${escapeHtml(label)}</span>
+      <span>:</span>
+      <span class="pdf-participant__value">${escapeHtml(value)}</span>
+    </div>
+  `).join('')}</section>`;
+}
+
+function createQuestionnaireHtml(
+  questions: Question[],
+  answers: Answer[],
+  selectedAnswers: Record<string, string>,
+  answerKey: Record<string, string[]>
+): string {
+  const sections: Array<{ type: string; personalityType: boolean; questions: string[] }> = [];
+
+  questions.forEach((question, index) => {
+    const questionType = question.question_type || 'Pertanyaan';
+    let section = sections[sections.length - 1];
+    if (!section || section.type !== questionType) {
+      section = {
+        type: questionType,
+        personalityType: /likert|disc|yes\/no/i.test(questionType),
+        questions: [],
+      };
+      sections.push(section);
+    }
+
+    const questionAnswers = answers.filter((answer) => answer.question_id === question.question_id);
+    const selectedAnswerId = selectedAnswers[question.question_id];
+    const isScored = question.is_scored !== false;
+    const compactOptions = !isScored && questionAnswers.length >= 4 ? ' pdf-options--compact' : '';
+    const answerOptions = questionAnswers.map((answer) => {
+      const isSelected = selectedAnswerId === answer.answer_id;
+      const isCorrect = isScored && (answerKey[question.question_id] ?? []).includes(answer.answer_id);
+      const optionClass = isCorrect
+        ? ' pdf-option--correct'
+        : isSelected && !isScored
+          ? ' pdf-option--selected-unscored'
+          : isSelected
+            ? ' pdf-option--selected-wrong'
+            : '';
+      const imageUrl = getPdfImageUrl(answer.answer_image_url);
+      const image = imageUrl
+        ? `<img class="pdf-option__image" src="${escapeHtml(imageUrl)}" alt="" crossorigin="anonymous">`
+        : '';
+
+      return `<div class="pdf-option${optionClass}">
+        <span class="pdf-option__checkbox">${isSelected ? '&#10003;' : ''}</span>
+        <span class="pdf-option__label">${escapeHtml(answer.answer_text)}${image}</span>
+      </div>`;
+    }).join('');
+
+    const questionImageUrl = getPdfImageUrl(question.question_image_url);
+    const questionImage = questionImageUrl
+      ? `<img class="pdf-question__image" src="${escapeHtml(questionImageUrl)}" alt="" crossorigin="anonymous">`
+      : '';
+
+    const questionHtml = `<article class="pdf-question">
+      <div class="pdf-question__prompt">
+        <span class="pdf-question__number">${index + 1}.</span>
+        <span class="pdf-question__text">${escapeHtml(question.question_text)}</span>
+      </div>
+      ${questionImage}
+      <div class="pdf-options${compactOptions}">${answerOptions}</div>
+    </article>`;
+    section.questions.push(questionHtml);
+  });
+
+  if (!questions.length) {
+    return '<div class="pdf-questionnaire"><p>Tidak ada pertanyaan yang tersedia.</p></div>';
+  }
+
+  const sectionHtml = sections.map((section) => `
+    <section class="pdf-type-section">
+      <h2 class="pdf-type-heading${section.personalityType ? ' pdf-type-heading--personality' : ''}">&gt;&gt; ${escapeHtml(section.type)}</h2>
+      ${section.questions.join('')}
+    </section>
+  `).join('');
+  return `<section class="pdf-questionnaire"><div class="pdf-question-columns">${sectionHtml}</div></section>`;
+}
+
 function createPdfDocument(
   htmlTemplate: string,
   cssTemplate: string,
   participant: ParticipantForm,
-  score: string
+  score: string,
+  questions: Question[],
+  answers: Answer[],
+  selectedAnswers: Record<string, string>,
+  answerKey: Record<string, string[]>
 ): string {
+  const questionnaire = createQuestionnaireHtml(questions, answers, selectedAnswers, answerKey);
+  const participantHeader = createParticipantHeader(participant);
+  const statusResult = Number(score) >= 75 ? 'LULUS' : 'GAGAL';
   const values: Record<string, string> = {
     nama_lengkap: participant.nama_lengkap,
     participant_id: participant.user_id,
     tanggal_lahir: participant.tanggal_lahir,
     tanggal_hasil: new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date()),
     final_score: score,
+    status_result: statusResult,
   };
-  const html = htmlTemplate.replace(/\{\{([a-z_]+)\}\}/gi, (placeholder, key: string) =>
-    Object.hasOwn(values, key) ? escapeHtml(values[key]) : placeholder
-  );
-  const css = cssTemplate.replace(/<\/style/gi, '<\\/style');
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"><style>${css}</style><style>body{width:794px;min-height:1123px;margin:0;background:#fff}#pdf-root{width:794px;min-height:1123px}</style></head><body><div id="pdf-root">${html}</div></body></html>`;
+  const resolvedTemplate = htmlTemplate.replace(/\{\{([a-z_]+)\}\}/gi, (placeholder, key: string) => {
+    if (key.toLowerCase() === 'participant_header') return participantHeader;
+    return Object.hasOwn(values, key) ? escapeHtml(values[key]) : placeholder;
+  });
+  const html = /\{\{questionnaire\}\}/i.test(resolvedTemplate)
+    ? resolvedTemplate.replace(/\{\{questionnaire\}\}/gi, questionnaire)
+    : `${resolvedTemplate}${questionnaire}`;
+  const css = `${DEFAULT_PDF_CSS_TEMPLATE}\n${cssTemplate}`.replace(/<\/style/gi, '<\\/style');
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; font-src data:"><style>${css}</style><style>body{box-sizing:border-box;width:794px;min-height:1123px;margin:0;padding:0;background:#fff}#pdf-root{width:794px;min-height:1123px}</style></head><body><div id="pdf-root">${html}</div></body></html>`;
 }
 
 export default function ParticipantPage() {
@@ -673,20 +793,51 @@ export default function ParticipantPage() {
         backgroundColor: '#ffffff',
         width: 794,
         windowWidth: 794,
+        useCORS: true,
       });
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const pageHeight = canvas.width * 297 / 210;
-      const pageCount = Math.ceil(canvas.height / pageHeight);
+      const reportRect = documentBody.getBoundingClientRect();
+      const scale = canvas.width / reportRect.width;
+      const splitRegions = Array.from(
+        documentBody.querySelectorAll<HTMLElement>('.pdf-question, .pdf-type-heading')
+      ).map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          top: (rect.top - reportRect.top) * scale,
+          bottom: (rect.bottom - reportRect.top) * scale,
+        };
+      });
+      const slices: Array<{ sourceY: number; height: number }> = [];
+      let sourceY = 0;
 
-      for (let page = 0; page < pageCount; page += 1) {
-        const sourceY = page * pageHeight;
-        const sliceHeight = Math.min(pageHeight, canvas.height - sourceY);
+      while (sourceY < canvas.height) {
+        const targetY = Math.min(sourceY + pageHeight, canvas.height);
+        let sliceEnd = targetY;
+        if (targetY < canvas.height) {
+          const minimumY = sourceY + pageHeight * 0.72;
+          const candidates = splitRegions
+            .map((region) => region.bottom)
+            .filter((boundary) =>
+              boundary >= minimumY &&
+              boundary <= targetY &&
+              !splitRegions.some((region) => region.top < boundary - 1 && region.bottom > boundary + 1)
+            );
+          if (candidates.length > 0) sliceEnd = Math.max(...candidates);
+        }
+
+        slices.push({ sourceY, height: sliceEnd - sourceY });
+        sourceY = sliceEnd;
+      }
+
+      for (let page = 0; page < slices.length; page += 1) {
+        const { sourceY: sliceY, height: sliceHeight } = slices[page];
         const pageCanvas = document.createElement('canvas');
         pageCanvas.width = canvas.width;
         pageCanvas.height = sliceHeight;
         const context = pageCanvas.getContext('2d');
         if (!context) throw new Error('Tidak dapat menyiapkan halaman PDF.');
-        context.drawImage(canvas, 0, sourceY, canvas.width, sliceHeight, 0, 0, canvas.width, sliceHeight);
+        context.drawImage(canvas, 0, sliceY, canvas.width, sliceHeight, 0, 0, canvas.width, sliceHeight);
 
         if (page > 0) pdf.addPage();
         pdf.addImage(
@@ -753,7 +904,11 @@ export default function ParticipantPage() {
             templateResult.data.html_template,
             templateResult.data.css_template,
             form,
-            score
+            score,
+            questions,
+            answers,
+            selectedAnswers,
+            scoreResult.data.answer_key ?? {}
           ));
           setPdfStatus('pending');
         }
@@ -769,7 +924,7 @@ export default function ParticipantPage() {
     return () => {
       active = false;
     };
-  }, [step, form, finalScore]);
+  }, [step, form, finalScore, questions, answers, selectedAnswers]);
 
   return (
     <div className="min-h-screen bg-[#FFFDF0] text-black font-sans py-6 px-4 flex flex-col justify-center items-center">
@@ -1023,18 +1178,6 @@ export default function ParticipantPage() {
             isLast={currentIndex === questions.length - 1}
             submitting={submitting}
           />
-        </div>
-      )}
-
-      {step === 'test' && (
-        <div className="exam-mobile-watermark" aria-hidden="true">
-          <div className="exam-mobile-watermark__grid">
-            {Array.from({ length: 20 }, (_, index) => (
-              <span key={index}>
-                {form.nama_lengkap} · {form.user_id}
-              </span>
-            ))}
-          </div>
         </div>
       )}
 

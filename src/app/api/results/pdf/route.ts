@@ -3,7 +3,7 @@ import { v2 as cloudinary } from 'cloudinary';
 import type { UploadApiResponse } from 'cloudinary';
 import { NextResponse } from 'next/server';
 import { asRows, getDatabase } from '@/lib/db';
-import { getParticipantFinalScore, getParticipantResult } from '@/lib/quiz';
+import { getCompletedParticipantScore, getParticipantResult } from '@/lib/quiz';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
 
     const [existingResult, finalScore] = await Promise.all([
       getParticipantResult(participantId),
-      getParticipantFinalScore(participantId),
+      getCompletedParticipantScore(participantId),
     ]);
     if (existingResult) {
       return NextResponse.json({

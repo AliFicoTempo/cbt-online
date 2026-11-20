@@ -27,7 +27,7 @@ export async function getQuestionsAndAnswers(): Promise<{ questions: Question[];
   const sql = getDatabase();
   const [questionResult, answerResult] = await Promise.all([
     sql`
-      SELECT q.question_id, qt.type_name AS question_type, q.question_text,
+      SELECT q.question_id, qt.type_name AS question_type, q.question_text, q.is_scored,
              COALESCE(q.question_url, '') AS question_image_url
       FROM db_question q
       JOIN db_question_type qt ON qt.type_id = q.type_id
@@ -62,16 +62,10 @@ export async function getParticipants(): Promise<Participant[]> {
            p.tanggal_lahir::text AS tanggal_lahir, p.nik_ktp, p.alamat_lengkap,
            p.no_telp, p.email,
            to_char(p.created_at AT TIME ZONE 'Asia/Jakarta', 'DD/MM/YYYY HH24:MI:SS') AS timestamp,
-           COALESCE(r.final_score::text, t.final_score::text, '-') AS final_score,
-           CASE
-             WHEN r.status_result IS NOT NULL THEN r.status_result
-             WHEN t.final_score IS NOT NULL AND t.final_score < 75 THEN 'gagal'
-             WHEN t.final_score IS NOT NULL THEN 'lulus'
-             ELSE '-'
-           END AS status_result,
+           COALESCE(r.final_score::text, '-') AS final_score,
+           COALESCE(r.status_result, '-') AS status_result,
            COALESCE(r.pdf_link, '-') AS result_pdf
     FROM db_participants p
-    LEFT JOIN db_participant_test t ON t.participant_id = p.participant_id
     LEFT JOIN db_results r ON r.participant_id = p.participant_id
     ORDER BY p.created_at DESC
   `);
@@ -169,8 +163,7 @@ export async function saveParticipantAnswers(
     `),
     tx`
       UPDATE db_participant_test
-      SET status = 'COMPLETED', final_score = ${score}::numeric,
-          completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+      SET status = 'COMPLETED', completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
       WHERE participant_id = ${userId}::uuid AND status = 'IN_PROGRESS'
     `,
   ]);
@@ -178,15 +171,44 @@ export async function saveParticipantAnswers(
   return score;
 }
 
-export async function getParticipantFinalScore(userId: string): Promise<string | null> {
+export async function getCompletedParticipantScore(userId: string): Promise<string | null> {
   const sql = getDatabase();
   const rows = asRows<{ final_score: string }>(await sql`
-    SELECT final_score::text AS final_score
-    FROM db_participant_test
-    WHERE participant_id = ${userId}::uuid AND status = 'COMPLETED'
-    LIMIT 1
+    SELECT ROUND(
+      COALESCE(
+        SUM(CASE WHEN q.is_scored AND pa.is_true THEN 1 ELSE 0 END)::numeric * 100 /
+        NULLIF(
+          (SELECT COUNT(*) FROM db_question WHERE status = 'PUBLISHED' AND is_scored),
+          0
+        ),
+        0
+      ),
+      2
+    )::text AS final_score
+    FROM db_participant_test t
+    LEFT JOIN db_participants_answer pa ON pa.participant_id = t.participant_id
+    LEFT JOIN db_question q ON q.question_id = pa.question_id
+    WHERE t.participant_id = ${userId}::uuid AND t.status = 'COMPLETED'
+    GROUP BY t.participant_id
   `);
   return rows[0]?.final_score ?? null;
+}
+
+export async function getCompletedQuestionAnswerKey(userId: string): Promise<Record<string, string[]>> {
+  const sql = getDatabase();
+  const rows = asRows<{ question_id: string; answer_id: string }>(await sql`
+    SELECT q.question_id, a.answer_id
+    FROM db_participant_test t
+    JOIN db_question q ON q.status = 'PUBLISHED' AND q.is_scored
+    JOIN db_answer a ON a.question_id = q.question_id AND a.is_true
+    WHERE t.participant_id = ${userId}::uuid AND t.status = 'COMPLETED'
+    ORDER BY q.question_id, a.answer_id
+  `);
+
+  return rows.reduce<Record<string, string[]>>((answerKey, row) => {
+    answerKey[row.question_id] = [...(answerKey[row.question_id] ?? []), row.answer_id];
+    return answerKey;
+  }, {});
 }
 
 export async function getParticipantResult(userId: string) {

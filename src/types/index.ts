@@ -3,6 +3,7 @@ export interface Question {
   question_type: string;
   question_text: string;
   question_image_url: string;
+  is_scored: boolean;
 }
 
 export interface Answer {

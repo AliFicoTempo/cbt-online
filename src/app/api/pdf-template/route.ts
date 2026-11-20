@@ -1,28 +1,67 @@
 import { NextResponse } from 'next/server';
 import { isAdminRequest } from '@/lib/admin-auth';
 import { asRows, getDatabase } from '@/lib/db';
+import {
+  DEFAULT_PDF_CSS_TEMPLATE,
+  DEFAULT_PDF_HTML_TEMPLATE,
+  LEGACY_DEFAULT_PDF_CSS_TEMPLATE,
+  LEGACY_DEFAULT_PDF_HTML_TEMPLATE,
+} from '@/lib/pdf-template';
 
 export const dynamic = 'force-dynamic';
+
+interface PdfTemplate {
+  html_template: string;
+  css_template: string;
+}
+
+function normalizeTemplate(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
 
 export async function GET() {
   try {
     const sql = getDatabase();
-    const rows = asRows<{ html_template: string; css_template: string }>(await sql`
+    await sql`
+      INSERT INTO db_pdf_template (template_id, html_template, css_template)
+      VALUES (1, ${DEFAULT_PDF_HTML_TEMPLATE}, ${DEFAULT_PDF_CSS_TEMPLATE})
+      ON CONFLICT (template_id) DO NOTHING
+    `;
+    const rows = asRows<PdfTemplate>(await sql`
       SELECT html_template, css_template
       FROM db_pdf_template
       WHERE template_id = 1
       LIMIT 1
     `);
     if (rows.length === 0) {
-      return NextResponse.json(
-        { success: false, error: 'Template PDF belum tersedia. Jalankan db_migration.sql.' },
-        { status: 503 }
-      );
+      throw new Error('Template PDF tidak ditemukan setelah inisialisasi.');
     }
-    return NextResponse.json({ success: true, data: rows[0] });
+
+    const template = rows[0];
+    if (
+      normalizeTemplate(template.html_template) === normalizeTemplate(LEGACY_DEFAULT_PDF_HTML_TEMPLATE) &&
+      normalizeTemplate(template.css_template) === normalizeTemplate(LEGACY_DEFAULT_PDF_CSS_TEMPLATE)
+    ) {
+      await sql`
+        UPDATE db_pdf_template
+        SET html_template = ${DEFAULT_PDF_HTML_TEMPLATE},
+            css_template = ${DEFAULT_PDF_CSS_TEMPLATE},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE template_id = 1
+      `;
+      return NextResponse.json({
+        success: true,
+        data: { html_template: DEFAULT_PDF_HTML_TEMPLATE, css_template: DEFAULT_PDF_CSS_TEMPLATE },
+      });
+    }
+
+    return NextResponse.json({ success: true, data: template });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Gagal memuat template PDF.';
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    console.error('Gagal memuat template PDF:', error);
+    return NextResponse.json(
+      { success: false, error: 'Gagal memuat template PDF dari database.' },
+      { status: 500 }
+    );
   }
 }
 
@@ -49,23 +88,20 @@ export async function PUT(request: Request) {
     }
 
     const sql = getDatabase();
-    const rows = asRows<{ template_id: number }>(await sql`
-      UPDATE db_pdf_template
-      SET html_template = ${html_template},
-          css_template = ${css_template},
+    await sql`
+      INSERT INTO db_pdf_template (template_id, html_template, css_template, updated_at)
+      VALUES (1, ${html_template}, ${css_template}, CURRENT_TIMESTAMP)
+      ON CONFLICT (template_id) DO UPDATE
+      SET html_template = EXCLUDED.html_template,
+          css_template = EXCLUDED.css_template,
           updated_at = CURRENT_TIMESTAMP
-      WHERE template_id = 1
-      RETURNING template_id
-    `);
-    if (rows.length === 0) {
-      return NextResponse.json(
-        { success: false, error: 'Template PDF belum tersedia. Jalankan db_migration.sql.' },
-        { status: 503 }
-      );
-    }
+    `;
     return NextResponse.json({ success: true, message: 'Template PDF berhasil disimpan.' });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Gagal menyimpan template PDF.';
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    console.error('Gagal menyimpan template PDF:', error);
+    return NextResponse.json(
+      { success: false, error: 'Gagal menyimpan template PDF ke database.' },
+      { status: 500 }
+    );
   }
 }
