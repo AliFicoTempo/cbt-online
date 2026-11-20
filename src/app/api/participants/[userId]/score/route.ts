@@ -14,7 +14,7 @@ export async function GET(
   try {
     const { userId } = await params;
     const participantId = decodeURIComponent(userId);
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(participantId)) {
+    if (!/^USR-\d{6}$/.test(participantId)) {
       return NextResponse.json({ success: false, error: 'ID peserta tidak valid.' }, { status: 400 });
     }
     const [result, answerKey, completedScore] = await Promise.all([

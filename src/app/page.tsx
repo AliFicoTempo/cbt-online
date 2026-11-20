@@ -575,9 +575,6 @@ export default function ParticipantPage() {
     sounds.playPop();
     setLoading(true);
 
-    const generatedId = crypto.randomUUID();
-    const newForm = { ...form, user_id: generatedId };
-
     try {
       const fetchSuccess = await fetchQuestionsFromDatabase();
       if (!fetchSuccess) return;
@@ -586,9 +583,13 @@ export default function ParticipantPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...newForm,
+          nama_lengkap: form.nama_lengkap,
+          tempat_lahir: form.tempat_lahir,
           tanggal_lahir: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+          nik_ktp: form.nik_ktp,
+          alamat_lengkap: form.alamat_lengkap,
           no_telp: phoneDigits,
+          email: form.email,
         }),
       });
       const saveJson = await saveRes.json();
@@ -603,7 +604,11 @@ export default function ParticipantPage() {
         throw new Error(saveJson.error || 'Gagal menyimpan data peserta.');
       }
 
-      setForm(newForm);
+      const participantId = saveJson.data?.participant_id;
+      if (typeof participantId !== 'string' || !/^USR-\d{6}$/.test(participantId)) {
+        throw new Error('Database tidak mengembalikan ID peserta yang valid.');
+      }
+      setForm({ ...form, user_id: participantId });
 
       setStep('description');
     } catch (err: unknown) {

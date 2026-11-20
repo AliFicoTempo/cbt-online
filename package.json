@@ -16,7 +16,7 @@
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "lucide-react": "1.57.0",
-    "next": "16.4.1",
+    "next": "^16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwind-merge": "3.7.0"
@@ -27,11 +27,12 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "eslint": "9.39.5",
-    "eslint-config-next": "16.4.1",
+    "eslint-config-next": "^16.4.6",
     "tailwindcss": "4.3.3",
     "typescript": "7.0.2"
   },
   "allowScripts": {
-    "unrs-resolver@1.12.2": true
+    "unrs-resolver@1.12.2": true,
+    "core-js@3.51.0": true
   }
 }

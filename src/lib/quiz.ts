@@ -3,7 +3,6 @@ import { asRows, getDatabase } from '@/lib/db';
 import { Answer, Participant, Question } from '@/types';
 
 interface ParticipantInput {
-  user_id: string;
   nama_lengkap: string;
   tempat_lahir: string;
   tanggal_lahir: string;
@@ -92,24 +91,29 @@ export async function findArea(areaId: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-export async function saveParticipant(participant: ParticipantInput): Promise<void> {
+export async function saveParticipant(participant: ParticipantInput): Promise<string> {
   const sql = getDatabase();
   const snapshotHash = createHash('sha256').update('live-quiz').digest('hex');
-  await sql`
+  const rows = asRows<{ participant_id: string }>(await sql`
     WITH participant AS (
       INSERT INTO db_participants (
-        participant_id, nama_lengkap, tempat_lahir, tanggal_lahir, nik_ktp,
+        nama_lengkap, tempat_lahir, tanggal_lahir, nik_ktp,
         alamat_lengkap, no_telp, email
       ) VALUES (
-        ${participant.user_id}::uuid, ${participant.nama_lengkap}, ${participant.tempat_lahir},
+        ${participant.nama_lengkap}, ${participant.tempat_lahir},
         ${participant.tanggal_lahir}::date, ${participant.nik_ktp}, ${participant.alamat_lengkap},
         ${participant.no_telp}, ${participant.email}
       )
       RETURNING participant_id
+    ), test AS (
+      INSERT INTO db_participant_test (participant_id, snapshot_storage_key, snapshot_hash)
+      SELECT participant_id, 'live-quiz', ${snapshotHash} FROM participant
+      RETURNING participant_id
     )
-    INSERT INTO db_participant_test (participant_id, snapshot_storage_key, snapshot_hash)
-    SELECT participant_id, 'live-quiz', ${snapshotHash} FROM participant
-  `;
+    SELECT participant_id FROM test
+  `);
+  if (!rows[0]?.participant_id) throw new Error('ID peserta tidak berhasil dibuat oleh database.');
+  return rows[0].participant_id;
 }
 
 export async function saveParticipantAnswers(
@@ -125,7 +129,7 @@ export async function saveParticipantAnswers(
 
   const sql = getDatabase();
   const testRows = asRows<{ status: string }>(await sql`
-    SELECT status FROM db_participant_test WHERE participant_id = ${userId}::uuid LIMIT 1
+    SELECT status FROM db_participant_test WHERE participant_id = ${userId} LIMIT 1
   `);
   if (testRows.length === 0) throw new Error('Data tes peserta tidak ditemukan.');
   if (testRows[0].status !== 'IN_PROGRESS') throw new Error('Tes peserta sudah selesai.');
@@ -159,12 +163,12 @@ export async function saveParticipantAnswers(
   await sql.transaction((tx) => [
     ...answerChecks.map((answer) => tx`
       INSERT INTO db_participants_answer (participant_id, question_id, answer_id, is_true)
-      VALUES (${userId}::uuid, ${answer.question_id}, ${answer.answer_id}, ${answer.is_true})
+      VALUES (${userId}, ${answer.question_id}, ${answer.answer_id}, ${answer.is_true})
     `),
     tx`
       UPDATE db_participant_test
       SET status = 'COMPLETED', completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-      WHERE participant_id = ${userId}::uuid AND status = 'IN_PROGRESS'
+      WHERE participant_id = ${userId} AND status = 'IN_PROGRESS'
     `,
   ]);
 
@@ -188,7 +192,7 @@ export async function getCompletedParticipantScore(userId: string): Promise<stri
     FROM db_participant_test t
     LEFT JOIN db_participants_answer pa ON pa.participant_id = t.participant_id
     LEFT JOIN db_question q ON q.question_id = pa.question_id
-    WHERE t.participant_id = ${userId}::uuid AND t.status = 'COMPLETED'
+    WHERE t.participant_id = ${userId} AND t.status = 'COMPLETED'
     GROUP BY t.participant_id
   `);
   return rows[0]?.final_score ?? null;
@@ -201,7 +205,7 @@ export async function getCompletedQuestionAnswerKey(userId: string): Promise<Rec
     FROM db_participant_test t
     JOIN db_question q ON q.status = 'PUBLISHED' AND q.is_scored
     JOIN db_answer a ON a.question_id = q.question_id AND a.is_true
-    WHERE t.participant_id = ${userId}::uuid AND t.status = 'COMPLETED'
+    WHERE t.participant_id = ${userId} AND t.status = 'COMPLETED'
     ORDER BY q.question_id, a.answer_id
   `);
 
@@ -216,7 +220,7 @@ export async function getParticipantResult(userId: string) {
   const rows = asRows<{ final_score: string; status_result: string; pdf_link: string }>(await sql`
     SELECT r.final_score::text AS final_score, r.status_result, r.pdf_link
     FROM db_results r
-    WHERE r.participant_id = ${userId}::uuid
+    WHERE r.participant_id = ${userId}
     LIMIT 1
   `);
   return rows[0] ?? null;

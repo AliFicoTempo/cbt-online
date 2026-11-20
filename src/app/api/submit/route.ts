@@ -9,7 +9,7 @@ export async function POST(request: Request) {
     const { user_id, answers } = body;
     if (
       typeof user_id !== 'string' ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(user_id) ||
+      !/^USR-\d{6}$/.test(user_id) ||
       !Array.isArray(answers) ||
       answers.length > 500 ||
       answers.some(

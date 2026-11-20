@@ -28,7 +28,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Data peserta tidak valid.' }, { status: 400 });
     }
     const {
-      user_id,
       nama_lengkap,
       tempat_lahir,
       tanggal_lahir,
@@ -39,7 +38,7 @@ export async function POST(request: Request) {
     } = body;
 
     if (
-      !user_id || !nama_lengkap || !tempat_lahir || !tanggal_lahir ||
+      !nama_lengkap || !tempat_lahir || !tanggal_lahir ||
       !nik_ktp || !alamat_lengkap || !no_telp || !email
     ) {
       return NextResponse.json(
@@ -101,12 +100,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(user_id))) {
-      return NextResponse.json({ success: false, error: 'ID peserta tidak valid.' }, { status: 400 });
-    }
-
     const participant = {
-      user_id: String(user_id).trim(),
       nama_lengkap: String(nama_lengkap).trim(),
       tempat_lahir: String(tempat_lahir).trim(),
       tanggal_lahir: dateOfBirth,
@@ -141,7 +135,11 @@ export async function POST(request: Request) {
     }
 
     try {
-      await saveParticipant(participant);
+      const participantId = await saveParticipant(participant);
+      return NextResponse.json(
+        { success: true, message: 'Data peserta berhasil disimpan ke PostgreSQL', data: { participant_id: participantId } },
+        { status: 201 }
+      );
     } catch (error: unknown) {
       const constraint = typeof error === 'object' && error !== null && 'constraint' in error
         ? String(error.constraint)
@@ -173,10 +171,6 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json(
-      { success: true, message: 'Data peserta berhasil disimpan ke PostgreSQL' },
-      { status: 201 }
-    );
   } catch (error: unknown) {
     const errorMessage = error instanceof Error ? error.message : 'Gagal menyimpan data peserta ke PostgreSQL';
     return NextResponse.json({ success: false, error: errorMessage }, { status: 500 });
