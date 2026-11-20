@@ -14,10 +14,14 @@ export async function GET(request: Request) {
   }
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
   const redirectUri = process.env.GOOGLE_REDIRECT_URI;
-  if (!clientId || !redirectUri) {
+  if (!clientId || !clientSecret || !redirectUri) {
     return NextResponse.json(
-      { success: false, error: 'GOOGLE_CLIENT_ID dan GOOGLE_REDIRECT_URI harus dikonfigurasi terlebih dahulu.' },
+      {
+        success: false,
+        error: 'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, dan GOOGLE_REDIRECT_URI harus dikonfigurasi terlebih dahulu.',
+      },
       { status: 500 }
     );
   }

@@ -11,6 +11,7 @@ import {
   Database,
   AlertCircle,
   FileText,
+  HardDrive,
 } from 'lucide-react';
 
 export default function AdminPortalPage() {
@@ -224,6 +225,14 @@ export default function AdminPortalPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <a
+            href="/api/google-drive/connect"
+            className="flex items-center gap-2 bg-[#52FFA8] text-black border-2 border-black px-3.5 py-1.5 font-black text-xs uppercase shadow-[2px_2px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
+          >
+            <HardDrive className="w-3.5 h-3.5" />
+            <span>Hubungkan Google Drive</span>
+          </a>
+
           {/* Reload published question data. */}
           <button
             type="button"
