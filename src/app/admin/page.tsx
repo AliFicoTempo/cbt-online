@@ -387,11 +387,13 @@ export default function AdminPortalPage() {
         {activeTab === 'pdf_template' && (
           <div className="space-y-4">
             <p className="border-2 border-black bg-[#FFFDF0] p-3 text-sm font-bold">
-              Template disimpan di PostgreSQL, tabel <b>db_pdf_template</b>. Placeholder:
-              {' {{nama_lengkap}}'}, {' {{participant_id}}'}, {' {{tanggal_lahir}}'},
-              {' {{tanggal_hasil}}'}, {' {{final_score}}'}, {' {{status_result}}'},
-              {' {{participant_header}}'}, dan {' {{questionnaire}}'}. Header peserta,
-              daftar soal, kotak centang, serta warna kunci/jawaban terpilih dibuat otomatis.
+              Template laporan A4 disimpan di PostgreSQL, tabel <b>db_pdf_template</b>.
+              Placeholder utama: {' {{nama_lengkap}}'}, {' {{nik_ktp}}'}, {' {{participant_id}}'},
+              {' {{completed_at}}'}, {' {{final_score}}'}, {' {{status_result}}'},
+              {' {{SUBCATEGORY_CHART_ROWS}}'}, {' {{CATEGORY_CHART_COLUMNS}}'},
+              {' {{dominance}}'}, {' {{influence}}'}, {' {{steadiness}}'},
+              {' {{conscientiousness}}'}, {' {{verification_url}}'}, {' {{verification_code}}'}, serta field analisis AI {' {{ai_strength_text}}'},
+              {' {{ai_weakness_text}}'}, dan {' {{ai_development_text}}'}.
             </p>
             {templateMessage && (
               <p role="status" className="border-2 border-black bg-[#FFE600] p-3 text-sm font-bold">

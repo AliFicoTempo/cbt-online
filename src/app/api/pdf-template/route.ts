@@ -6,6 +6,8 @@ import {
   DEFAULT_PDF_HTML_TEMPLATE,
   LEGACY_DEFAULT_PDF_CSS_TEMPLATE,
   LEGACY_DEFAULT_PDF_HTML_TEMPLATE,
+  PREVIOUS_DEFAULT_PDF_HTML_TEMPLATE,
+  PREVIOUS_DEFAULT_PDF_CSS_TEMPLATE,
 } from '@/lib/pdf-template';
 
 export const dynamic = 'force-dynamic';
@@ -22,11 +24,6 @@ function normalizeTemplate(value: string): string {
 export async function GET() {
   try {
     const sql = getDatabase();
-    await sql`
-      INSERT INTO db_pdf_template (template_id, html_template, css_template)
-      VALUES (1, ${DEFAULT_PDF_HTML_TEMPLATE}, ${DEFAULT_PDF_CSS_TEMPLATE})
-      ON CONFLICT (template_id) DO NOTHING
-    `;
     const rows = asRows<PdfTemplate>(await sql`
       SELECT html_template, css_template
       FROM db_pdf_template
@@ -34,21 +31,21 @@ export async function GET() {
       LIMIT 1
     `);
     if (rows.length === 0) {
-      throw new Error('Template PDF tidak ditemukan setelah inisialisasi.');
+      return NextResponse.json({
+        success: true,
+        data: { html_template: DEFAULT_PDF_HTML_TEMPLATE, css_template: DEFAULT_PDF_CSS_TEMPLATE },
+      });
     }
 
     const template = rows[0];
-    if (
+    const isOldBuiltInTemplate = (
       normalizeTemplate(template.html_template) === normalizeTemplate(LEGACY_DEFAULT_PDF_HTML_TEMPLATE) &&
       normalizeTemplate(template.css_template) === normalizeTemplate(LEGACY_DEFAULT_PDF_CSS_TEMPLATE)
-    ) {
-      await sql`
-        UPDATE db_pdf_template
-        SET html_template = ${DEFAULT_PDF_HTML_TEMPLATE},
-            css_template = ${DEFAULT_PDF_CSS_TEMPLATE},
-            updated_at = CURRENT_TIMESTAMP
-        WHERE template_id = 1
-      `;
+    ) || (
+      normalizeTemplate(template.html_template) === normalizeTemplate(PREVIOUS_DEFAULT_PDF_HTML_TEMPLATE) &&
+      normalizeTemplate(template.css_template) === normalizeTemplate(PREVIOUS_DEFAULT_PDF_CSS_TEMPLATE)
+    );
+    if (isOldBuiltInTemplate) {
       return NextResponse.json({
         success: true,
         data: { html_template: DEFAULT_PDF_HTML_TEMPLATE, css_template: DEFAULT_PDF_CSS_TEMPLATE },

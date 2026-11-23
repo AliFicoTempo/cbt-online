@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { asRows, getDatabase } from '@/lib/db';
 import { getCompletedParticipantScore, getParticipantResult } from '@/lib/quiz';
 import { uploadResultPdf } from '@/lib/google-drive';
+import { isParticipantRequest } from '@/lib/participant-session';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,6 +21,9 @@ export async function POST(request: Request) {
     const file = formData.get('file');
     if (typeof participantId !== 'string' || !participantIdPattern.test(participantId)) {
       return NextResponse.json({ success: false, error: 'ID peserta tidak valid.' }, { status: 400 });
+    }
+    if (!isParticipantRequest(request, participantId)) {
+      return NextResponse.json({ success: false, error: 'Sesi peserta tidak valid atau telah berakhir.' }, { status: 401 });
     }
     if (!(file instanceof File) || file.type !== 'application/pdf' || file.size === 0 || file.size > 8 * 1024 * 1024) {
       return NextResponse.json(

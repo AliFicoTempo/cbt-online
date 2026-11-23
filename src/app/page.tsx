@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Question, Answer } from '@/types';
 import { sounds } from '@/lib/audio';
-import { DEFAULT_PDF_CSS_TEMPLATE } from '@/lib/pdf-template';
 import Timer from '@/components/test/Timer';
 import QuestionCard from '@/components/test/QuestionCard';
 import {
@@ -63,143 +62,158 @@ function escapeHtml(value: string): string {
   })[character] ?? character);
 }
 
-function getPdfImageUrl(value: string): string {
-  const imageUrl = value.trim();
-  if (!imageUrl) return '';
-  if (/^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(imageUrl)) return imageUrl;
-
-  try {
-    const url = new URL(imageUrl, window.location.origin);
-    return url.protocol === 'https:' || url.origin === window.location.origin ? url.href : '';
-  } catch {
-    return '';
-  }
+interface ReportMetric {
+  category_id?: string;
+  category_name?: string;
+  subcat_id?: string;
+  subcat_name?: string;
+  score_point: number;
 }
 
-function createParticipantHeader(participant: ParticipantForm): string {
-  const fields: Array<[string, string]> = [
-    ['Nama lengkap', participant.nama_lengkap],
-    ['ID peserta', participant.user_id],
-    ['NIK', participant.nik_ktp],
-    ['Tempat / tanggal lahir', `${participant.tempat_lahir}, ${participant.tanggal_lahir}`],
-    ['Alamat', participant.alamat_lengkap],
-    ['No. telepon', participant.no_telp],
-    ['Email', participant.email],
-  ];
-
-  return `<section class="pdf-participant">${fields.map(([label, value]) => `
-    <div class="pdf-participant__item">
-      <span class="pdf-participant__label">${escapeHtml(label)}</span>
-      <span>:</span>
-      <span class="pdf-participant__value">${escapeHtml(value)}</span>
-    </div>
-  `).join('')}</section>`;
+interface ParticipantReportData {
+  participant: {
+    participant_id: string;
+    nama_lengkap: string;
+    nik_ktp: string;
+    completed_at: string | null;
+  };
+  final_score: string | number;
+  status_result: string;
+  pdf_link: string | null;
+  categories: ReportMetric[];
+  subcategories: ReportMetric[];
+  disc: {
+    dominance: number;
+    influence: number;
+    steadiness: number;
+    conscientiousness: number;
+  } | null;
+  ai_analysis: {
+    disc_summary: string;
+    disc_pros: string[];
+    disc_cons: string[];
+    strength_text: string;
+    strength_tagline: string;
+    weakness_text: string;
+    weakness_tagline: string;
+    development_text: string;
+    development_tagline: string;
+  } | null;
+  ai_analysis_error: string | null;
+  ai_configured: boolean;
+  verification_token: string;
 }
 
-function createQuestionnaireHtml(
-  questions: Question[],
-  answers: Answer[],
-  selectedAnswers: Record<string, string>,
-  answerKey: Record<string, string[]>
-): string {
-  const sections: Array<{ type: string; personalityType: boolean; questions: string[] }> = [];
+function formatPercentage(value: number): string {
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)).toFixed(2) : '0.00';
+}
 
-  questions.forEach((question, index) => {
-    const questionType = question.question_type || 'Pertanyaan';
-    let section = sections[sections.length - 1];
-    if (!section || section.type !== questionType) {
-      section = {
-        type: questionType,
-        personalityType: /likert|disc|yes\/no/i.test(questionType),
-        questions: [],
-      };
-      sections.push(section);
-    }
+function createSubcategoryChartRows(items: ReportMetric[]): string {
+  if (!items.length) return '<p class="empty-state">Data sub-kategori belum tersedia.</p>';
+  return items.map((item) => {
+    const score = Number.isFinite(item.score_point) ? Math.max(0, Math.min(100, item.score_point)) : 0;
+    const label = item.subcat_name || 'Sub-kategori';
+    const category = item.category_name || '';
+    return `<div class="bar-row" title="${escapeHtml(category)}"><span>${escapeHtml(label)}</span><i><b style="width:${formatPercentage(score)}%"></b></i><strong>${formatPercentage(score)}%</strong></div>`;
+  }).join('');
+}
 
-    const questionAnswers = answers.filter((answer) => answer.question_id === question.question_id);
-    const selectedAnswerId = selectedAnswers[question.question_id];
-    const isScored = question.is_scored !== false;
-    const compactOptions = !isScored && questionAnswers.length >= 4 ? ' pdf-options--compact' : '';
-    const answerOptions = questionAnswers.map((answer) => {
-      const isSelected = selectedAnswerId === answer.answer_id;
-      const isCorrect = isScored && (answerKey[question.question_id] ?? []).includes(answer.answer_id);
-      const optionClass = isCorrect
-        ? ' pdf-option--correct'
-        : isSelected && !isScored
-          ? ' pdf-option--selected-unscored'
-          : isSelected
-            ? ' pdf-option--selected-wrong'
-            : '';
-      const imageUrl = getPdfImageUrl(answer.answer_image_url);
-      const image = imageUrl
-        ? `<img class="pdf-option__image" src="${escapeHtml(imageUrl)}" alt="" crossorigin="anonymous">`
-        : '';
+function createCategoryChartColumns(items: ReportMetric[]): string {
+  if (!items.length) return '<p class="empty-state">Data kategori belum tersedia.</p>';
+  return items.map((item) => {
+    const score = Number.isFinite(item.score_point) ? Math.max(0, Math.min(100, item.score_point)) : 0;
+    const label = item.category_name || 'Kategori';
+    const barHeightMm = (score * 0.38).toFixed(2);
+    const valueLabelBottomMm = (score * 0.38 + 1).toFixed(2);
+    return `<div class="column" title="${escapeHtml(label)}"><strong style="bottom:${valueLabelBottomMm}mm">${formatPercentage(score)}%</strong><b style="height:${barHeightMm}mm"></b><span>${escapeHtml(label)}</span></div>`;
+  }).join('');
+}
 
-      return `<div class="pdf-option${optionClass}">
-        <span class="pdf-option__checkbox">${isSelected ? '&#10003;' : ''}</span>
-        <span class="pdf-option__label">${escapeHtml(answer.answer_text)}${image}</span>
-      </div>`;
-    }).join('');
-
-    const questionImageUrl = getPdfImageUrl(question.question_image_url);
-    const questionImage = questionImageUrl
-      ? `<img class="pdf-question__image" src="${escapeHtml(questionImageUrl)}" alt="" crossorigin="anonymous">`
-      : '';
-
-    const questionHtml = `<article class="pdf-question">
-      <div class="pdf-question__prompt">
-        <span class="pdf-question__number">${index + 1}.</span>
-        <span class="pdf-question__text">${escapeHtml(question.question_text)}</span>
-      </div>
-      ${questionImage}
-      <div class="pdf-options${compactOptions}">${answerOptions}</div>
-    </article>`;
-    section.questions.push(questionHtml);
-  });
-
-  if (!questions.length) {
-    return '<div class="pdf-questionnaire"><p>Tidak ada pertanyaan yang tersedia.</p></div>';
-  }
-
-  const sectionHtml = sections.map((section) => `
-    <section class="pdf-type-section">
-      <h2 class="pdf-type-heading${section.personalityType ? ' pdf-type-heading--personality' : ''}">&gt;&gt; ${escapeHtml(section.type)}</h2>
-      ${section.questions.join('')}
-    </section>
-  `).join('');
-  return `<section class="pdf-questionnaire"><div class="pdf-question-columns">${sectionHtml}</div></section>`;
+function createSafeList(items: string[], fallback: string): string {
+  const values = items.length ? items : [fallback];
+  return values.map((item) => `<li>${escapeHtml(item)}</li>`).join('');
 }
 
 function createPdfDocument(
   htmlTemplate: string,
   cssTemplate: string,
-  participant: ParticipantForm,
-  score: string,
-  questions: Question[],
-  answers: Answer[],
-  selectedAnswers: Record<string, string>,
-  answerKey: Record<string, string[]>
+  report: ParticipantReportData,
+  origin: string
 ): string {
-  const questionnaire = createQuestionnaireHtml(questions, answers, selectedAnswers, answerKey);
-  const participantHeader = createParticipantHeader(participant);
-  const statusResult = Number(score) >= 75 ? 'LULUS' : 'GAGAL';
+  const participant = report.participant;
+  const score = Number(report.final_score);
+  const statusResult = report.status_result.toLowerCase() === 'lulus' || score >= 75 ? 'LULUS' : 'GAGAL';
+  const statusClass = statusResult === 'LULUS' ? 'pass' : 'fail';
+  const disc = report.disc;
+  const discMax = disc
+    ? Math.max(disc.dominance, disc.influence, disc.steadiness, disc.conscientiousness)
+    : 0;
+  const discScale = (value: number) => discMax > 0 ? `${((value / discMax) * 45).toFixed(2)}%` : '0%';
+  const ai = report.ai_analysis;
+  const aiFallback = report.ai_analysis_error
+    ? 'Analisis AI gagal diproses. Data skor tetap ditampilkan sebagai hasil utama.'
+    : report.ai_configured
+      ? 'Analisis AI tidak tersedia karena data kompetensi atau DISC belum tersedia.'
+      : 'Analisis AI belum dikonfigurasi. Tambahkan GEMINI_API_KEY atau OPENROUTER_API_KEY pada environment server.';
+  const verificationUrl = new URL(`/verify/${encodeURIComponent(participant.participant_id)}`, origin).toString();
+  const verificationLink = new URL(verificationUrl);
+  verificationLink.searchParams.set('token', report.verification_token);
+  const dateNow = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'Asia/Jakarta' }).format(new Date());
   const values: Record<string, string> = {
     nama_lengkap: participant.nama_lengkap,
-    participant_id: participant.user_id,
-    tanggal_lahir: participant.tanggal_lahir,
-    tanggal_hasil: new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date()),
-    final_score: score,
+    nik_ktp: participant.nik_ktp,
+    participant_id: participant.participant_id,
+    completed_at: participant.completed_at || '—',
+    final_score: Number.isFinite(score) ? score.toFixed(2) : String(report.final_score),
     status_result: statusResult,
+    status_class: statusClass,
+    dominance: disc ? `${formatPercentage(disc.dominance)}%` : '—',
+    influence: disc ? `${formatPercentage(disc.influence)}%` : '—',
+    steadiness: disc ? `${formatPercentage(disc.steadiness)}%` : '—',
+    conscientiousness: disc ? `${formatPercentage(disc.conscientiousness)}%` : '—',
+    disc_left_pct: disc ? discScale(Math.max(disc.dominance, disc.conscientiousness)) : '0%',
+    disc_right_pct: disc ? discScale(Math.max(disc.influence, disc.steadiness)) : '0%',
+    disc_top_pct: disc ? discScale(Math.max(disc.dominance, disc.influence)) : '0%',
+    disc_bottom_pct: disc ? discScale(Math.max(disc.conscientiousness, disc.steadiness)) : '0%',
+    ai_disc_summary: ai?.disc_summary || (disc ? aiFallback : 'Data DISC belum tersedia pada hasil asesmen.'),
+    ai_disc_pros_html: createSafeList(ai?.disc_pros || [], aiFallback),
+    ai_disc_cons_html: createSafeList(ai?.disc_cons || [], aiFallback),
+    ai_strength_text: ai?.strength_text || aiFallback,
+    ai_strength_tagline: ai?.strength_tagline || 'Ringkasan berdasarkan data yang tersedia',
+    ai_weakness_text: ai?.weakness_text || aiFallback,
+    ai_weakness_tagline: ai?.weakness_tagline || 'Perlu dilengkapi dengan data asesmen',
+    ai_development_text: ai?.development_text || aiFallback,
+    ai_development_tagline: ai?.development_tagline || 'Rekomendasi pengembangan',
+    logo_perusahaan: new URL('/logo_perusahaan.svg', origin).toString(),
+    verification_url: verificationUrl,
+    verification_link: verificationLink.toString(),
+    verification_code: report.verification_token,
+    created_at: dateNow,
+    SUBCATEGORY_CHART_ROWS: createSubcategoryChartRows(report.subcategories),
+    CATEGORY_CHART_COLUMNS: createCategoryChartColumns(report.categories),
   };
-  const resolvedTemplate = htmlTemplate.replace(/\{\{([a-z_]+)\}\}/gi, (placeholder, key: string) => {
-    if (key.toLowerCase() === 'participant_header') return participantHeader;
-    return Object.hasOwn(values, key) ? escapeHtml(values[key]) : placeholder;
+
+  const resolvedTemplate = htmlTemplate.replace(/\{\{([a-z0-9_-]+)\}\}/gi, (placeholder, key: string) => {
+    const value = values[key];
+    if (value === undefined) return placeholder;
+    return ['SUBCATEGORY_CHART_ROWS', 'CATEGORY_CHART_COLUMNS', 'ai_disc_pros_html', 'ai_disc_cons_html'].includes(key)
+      ? value
+      : escapeHtml(value);
   });
-  const html = /\{\{questionnaire\}\}/i.test(resolvedTemplate)
-    ? resolvedTemplate.replace(/\{\{questionnaire\}\}/gi, questionnaire)
-    : `${resolvedTemplate}${questionnaire}`;
-  const css = `${DEFAULT_PDF_CSS_TEMPLATE}\n${cssTemplate}`.replace(/<\/style/gi, '<\\/style');
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; font-src data:"><style>${css}</style><style>body{box-sizing:border-box;width:794px;min-height:1123px;margin:0;padding:0;background:#fff}#pdf-root{width:794px;min-height:1123px}</style></head><body><div id="pdf-root">${html}</div></body></html>`;
+  const unresolvedPlaceholders = resolvedTemplate.match(/\{\{[^{}]+\}\}/g);
+  if (unresolvedPlaceholders?.length) {
+    throw new Error(`Variabel template PDF belum dipetakan: ${unresolvedPlaceholders.join(', ')}`);
+  }
+  const bodyMatch = resolvedTemplate.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
+  const htmlFragment = bodyMatch ? bodyMatch[1] : resolvedTemplate;
+  const safeCss = cssTemplate.replace(/<\/style/gi, '<\\/style');
+  const wrapperCss = `
+    html,body{width:794px;margin:0;padding:0;background:#fff}
+    #pdf-page{position:relative;width:794px;height:1123px;overflow:hidden;background:#fff}
+    #pdf-content{width:794px;transform-origin:top left}
+    .report{margin:0 auto!important;box-shadow:none!important}
+  `;
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; font-src data:"><style>${safeCss}</style><style>${wrapperCss}</style></head><body><div id="pdf-page"><div id="pdf-content">${htmlFragment}</div></div></body></html>`;
 }
 
 export default function ParticipantPage() {
@@ -285,49 +299,82 @@ export default function ParticipantPage() {
 
   // Restore an unfinished registration or test after a reload in the same tab.
   useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem(PROGRESS_STORAGE_KEY);
-      if (saved) {
-        const progress = JSON.parse(saved) as StoredProgress;
-        const validForm =
-          progress.form &&
-          ['user_id', 'nama_lengkap', 'tempat_lahir', 'tanggal_lahir', 'nik_ktp', 'alamat_lengkap', 'no_telp', 'email']
-            .every((key) => typeof progress.form[key as keyof ParticipantForm] === 'string');
-        const validStep = ['register', 'description', 'test'].includes(progress.step);
-        const validTestState = progress.step === 'register' || (
-          Array.isArray(progress.questions) &&
-          progress.questions.length > 0 &&
-          Array.isArray(progress.answers)
-        );
+    let active = true;
 
-        if (progress.version === 1 && validForm && validStep && validTestState) {
-          setForm(progress.form);
-          setQuestions(progress.questions || []);
-          setAnswers(progress.answers || []);
-          setCurrentIndex(progress.currentIndex || 0);
-          setSelectedAnswers(progress.selectedAnswers || {});
-          setViolationNoticeOpen(Boolean(progress.violationNoticeOpen));
-          setHiddenDuringTest(Boolean(progress.hiddenDuringTest));
-          if (progress.step === 'test' && Number.isFinite(progress.deadline)) {
-            setDeadline(progress.deadline);
-            setTimeLeft(Math.max(0, Math.ceil((progress.deadline - Date.now()) / 1000)));
-            setQuestionDeadline(
-              Number.isFinite(progress.questionDeadline)
-                ? progress.questionDeadline
-                : Date.now() + QUESTION_DURATION_SECONDS * 1000
-            );
+    const restoreProgress = async () => {
+      try {
+        const saved = sessionStorage.getItem(PROGRESS_STORAGE_KEY);
+        if (saved) {
+          const progress = JSON.parse(saved) as StoredProgress;
+          const validForm =
+            progress.form &&
+            ['user_id', 'nama_lengkap', 'tempat_lahir', 'tanggal_lahir', 'nik_ktp', 'alamat_lengkap', 'no_telp', 'email']
+              .every((key) => typeof progress.form[key as keyof ParticipantForm] === 'string');
+          const validStep = ['register', 'description', 'test'].includes(progress.step);
+          const validTestState = progress.step === 'register' || (
+            Array.isArray(progress.questions) &&
+            progress.questions.length > 0 &&
+            Array.isArray(progress.answers)
+          );
+
+          if (progress.version === 1 && validForm && validStep && validTestState) {
+            if (progress.step !== 'register' && /^USR-\d{6}$/.test(progress.form.user_id)) {
+              const sessionResponse = await fetch('/api/participants/session', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  participant_id: progress.form.user_id,
+                  nik_ktp: progress.form.nik_ktp.trim(),
+                  no_telp: progress.form.no_telp.replace(/\D/g, ''),
+                  email: progress.form.email.trim(),
+                }),
+              });
+              const sessionResult = await sessionResponse.json();
+              if (!sessionResponse.ok || !sessionResult.success) {
+                throw new Error(sessionResult.error || 'Sesi peserta tidak dapat dipulihkan.');
+              }
+            } else if (progress.step !== 'register') {
+              throw new Error('ID peserta pada progres sebelumnya tidak valid.');
+            }
+
+            if (!active) return;
+            setForm(progress.form);
+            setQuestions(progress.questions || []);
+            setAnswers(progress.answers || []);
+            setCurrentIndex(progress.currentIndex || 0);
+            setSelectedAnswers(progress.selectedAnswers || {});
+            setViolationNoticeOpen(Boolean(progress.violationNoticeOpen));
+            setHiddenDuringTest(Boolean(progress.hiddenDuringTest));
+            if (progress.step === 'test' && Number.isFinite(progress.deadline)) {
+              setDeadline(progress.deadline);
+              setTimeLeft(Math.max(0, Math.ceil((progress.deadline - Date.now()) / 1000)));
+              setQuestionDeadline(
+                Number.isFinite(progress.questionDeadline)
+                  ? progress.questionDeadline
+                  : Date.now() + QUESTION_DURATION_SECONDS * 1000
+              );
+            }
+            setStep(progress.step);
+          } else {
+            sessionStorage.removeItem(PROGRESS_STORAGE_KEY);
           }
-          setStep(progress.step);
-        } else {
-          sessionStorage.removeItem(PROGRESS_STORAGE_KEY);
         }
+      } catch (error) {
+        console.error('Gagal memulihkan progres peserta:', error);
+        if (active) {
+          setErrorMessage(error instanceof Error
+            ? error.message
+            : 'Progres sebelumnya tidak dapat dipulihkan. Silakan lanjutkan atau isi ulang data.');
+        }
+      } finally {
+        if (active) setRestoreReady(true);
       }
-    } catch (error) {
-      console.error('Gagal memulihkan progres peserta:', error);
-      setErrorMessage('Progres sebelumnya tidak dapat dipulihkan. Silakan lanjutkan atau isi ulang data.');
-    } finally {
-      setRestoreReady(true);
-    }
+    };
+
+    void restoreProgress();
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -784,8 +831,11 @@ export default function ParticipantPage() {
 
   const handleCreatePdf = async () => {
     if (pdfGenerationStartedRef.current || !form.user_id || !finalScore) return;
-    const documentBody = pdfFrameRef.current?.contentDocument?.getElementById('pdf-root');
-    if (!documentBody) return;
+    const frameDocument = pdfFrameRef.current?.contentDocument;
+    const pageElement = frameDocument?.getElementById('pdf-page');
+    const contentElement = frameDocument?.getElementById('pdf-content');
+    const reportElement = contentElement?.querySelector<HTMLElement>('.report');
+    if (!pageElement || !contentElement || !reportElement) return;
 
     pdfGenerationStartedRef.current = true;
     setPdfStatus('loading');
@@ -793,67 +843,43 @@ export default function ParticipantPage() {
     try {
       const html2canvas = (await import('html2canvas')).default;
       const { jsPDF } = await import('jspdf');
-      const canvas = await html2canvas(documentBody, {
+
+      const imageElements = frameDocument.querySelectorAll('img') as NodeListOf<HTMLImageElement>;
+      const imageWaits: Promise<void>[] = [];
+      for (let index = 0; index < imageElements.length; index += 1) {
+        const image = imageElements.item(index);
+        if (!image || image.complete) continue;
+        imageWaits.push(new Promise<void>((resolve) => {
+          image.addEventListener('load', () => resolve(), { once: true });
+          image.addEventListener('error', () => resolve(), { once: true });
+        }));
+      }
+      await Promise.all(imageWaits);
+
+      const naturalHeight = Math.max(
+        reportElement.scrollHeight,
+        Math.ceil(reportElement.getBoundingClientRect().height),
+        1123
+      );
+      const fitScale = Math.min(1, 1123 / naturalHeight);
+      contentElement.style.transform = `scale(${fitScale})`;
+      contentElement.style.marginLeft = `${(794 - 794 * fitScale) / 2}px`;
+      contentElement.style.width = '794px';
+      contentElement.style.transformOrigin = 'top left';
+
+      const canvas = await html2canvas(pageElement, {
         scale: 2,
         backgroundColor: '#ffffff',
         width: 794,
+        height: 1123,
         windowWidth: 794,
+        windowHeight: 1123,
         useCORS: true,
+        logging: false,
       });
-      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-      const pageHeight = canvas.width * 297 / 210;
-      const reportRect = documentBody.getBoundingClientRect();
-      const scale = canvas.width / reportRect.width;
-      const splitRegions = Array.from(
-        documentBody.querySelectorAll<HTMLElement>('.pdf-question, .pdf-type-heading')
-      ).map((element) => {
-        const rect = element.getBoundingClientRect();
-        return {
-          top: (rect.top - reportRect.top) * scale,
-          bottom: (rect.bottom - reportRect.top) * scale,
-        };
-      });
-      const slices: Array<{ sourceY: number; height: number }> = [];
-      let sourceY = 0;
 
-      while (sourceY < canvas.height) {
-        const targetY = Math.min(sourceY + pageHeight, canvas.height);
-        let sliceEnd = targetY;
-        if (targetY < canvas.height) {
-          const minimumY = sourceY + pageHeight * 0.72;
-          const candidates = splitRegions
-            .map((region) => region.bottom)
-            .filter((boundary) =>
-              boundary >= minimumY &&
-              boundary <= targetY &&
-              !splitRegions.some((region) => region.top < boundary - 1 && region.bottom > boundary + 1)
-            );
-          if (candidates.length > 0) sliceEnd = Math.max(...candidates);
-        }
-
-        slices.push({ sourceY, height: sliceEnd - sourceY });
-        sourceY = sliceEnd;
-      }
-
-      for (let page = 0; page < slices.length; page += 1) {
-        const { sourceY: sliceY, height: sliceHeight } = slices[page];
-        const pageCanvas = document.createElement('canvas');
-        pageCanvas.width = canvas.width;
-        pageCanvas.height = sliceHeight;
-        const context = pageCanvas.getContext('2d');
-        if (!context) throw new Error('Tidak dapat menyiapkan halaman PDF.');
-        context.drawImage(canvas, 0, sliceY, canvas.width, sliceHeight, 0, 0, canvas.width, sliceHeight);
-
-        if (page > 0) pdf.addPage();
-        pdf.addImage(
-          pageCanvas.toDataURL('image/jpeg', 0.92),
-          'JPEG',
-          0,
-          0,
-          210,
-          sliceHeight * 210 / canvas.width
-        );
-      }
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
 
       const formData = new FormData();
       formData.append('participant_id', form.user_id);
@@ -880,21 +906,21 @@ export default function ParticipantPage() {
 
     const loadResultTemplate = async () => {
       try {
-        const [scoreResponse, templateResponse] = await Promise.all([
-          fetch(`/api/participants/${encodeURIComponent(form.user_id)}/score`, { cache: 'no-store' }),
+        const [reportResponse, templateResponse] = await Promise.all([
+          fetch(`/api/participants/${encodeURIComponent(form.user_id)}/report`, { cache: 'no-store' }),
           fetch('/api/pdf-template', { cache: 'no-store' }),
         ]);
-        const [scoreResult, templateResult] = await Promise.all([
-          scoreResponse.json(),
+        const [reportResult, templateResult] = await Promise.all([
+          reportResponse.json(),
           templateResponse.json(),
         ]);
-        if (!scoreResponse.ok || !scoreResult.success) {
-          throw new Error(scoreResult.error || 'Gagal memuat nilai peserta.');
+        if (!reportResponse.ok || !reportResult.success) {
+          throw new Error(reportResult.error || 'Gagal memuat data laporan peserta.');
         }
-        if (scoreResult.data?.pdf_link) {
+        if (reportResult.data?.pdf_link) {
           if (active) {
-            setPdfLink(scoreResult.data.pdf_link);
-            setFinalScore(String(scoreResult.data.final_score));
+            setPdfLink(reportResult.data.pdf_link);
+            setFinalScore(String(reportResult.data.final_score));
             setPdfStatus('ready');
           }
           return;
@@ -903,17 +929,13 @@ export default function ParticipantPage() {
           throw new Error(templateResult.error || 'Gagal memuat template PDF.');
         }
         if (active) {
-          const score = String(scoreResult.data.final_score ?? finalScore ?? '');
+          const score = String(reportResult.data.final_score ?? finalScore ?? '');
           setFinalScore(score);
           setPdfDocument(createPdfDocument(
             templateResult.data.html_template,
             templateResult.data.css_template,
-            form,
-            score,
-            questions,
-            answers,
-            selectedAnswers,
-            scoreResult.data.answer_key ?? {}
+            reportResult.data as ParticipantReportData,
+            window.location.origin
           ));
           setPdfStatus('pending');
         }
@@ -929,7 +951,7 @@ export default function ParticipantPage() {
     return () => {
       active = false;
     };
-  }, [step, form, finalScore, questions, answers, selectedAnswers]);
+  }, [step, form.user_id]);
 
   return (
     <div className="min-h-screen bg-[#FFFDF0] text-black font-sans py-6 px-4 flex flex-col justify-center items-center">

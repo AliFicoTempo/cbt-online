@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isParticipantRequest } from '@/lib/participant-session';
 import {
   getCompletedParticipantScore,
   getCompletedQuestionAnswerKey,
@@ -16,6 +17,9 @@ export async function GET(
     const participantId = decodeURIComponent(userId);
     if (!/^USR-\d{6}$/.test(participantId)) {
       return NextResponse.json({ success: false, error: 'ID peserta tidak valid.' }, { status: 400 });
+    }
+    if (!isParticipantRequest(_request, participantId)) {
+      return NextResponse.json({ success: false, error: 'Sesi peserta tidak valid atau telah berakhir.' }, { status: 401 });
     }
     const [result, answerKey, completedScore] = await Promise.all([
       getParticipantResult(participantId),

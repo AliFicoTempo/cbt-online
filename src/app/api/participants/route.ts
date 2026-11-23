@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { createParticipantSessionToken, PARTICIPANT_COOKIE_NAME } from '@/lib/participant-session';
 import { isAdminRequest } from '@/lib/admin-auth';
 import { findArea, findDuplicateParticipant, getParticipants, saveParticipant } from '@/lib/quiz';
 
@@ -136,10 +137,18 @@ export async function POST(request: Request) {
 
     try {
       const participantId = await saveParticipant(participant);
-      return NextResponse.json(
+      const response = NextResponse.json(
         { success: true, message: 'Data peserta berhasil disimpan ke PostgreSQL', data: { participant_id: participantId } },
         { status: 201 }
       );
+      response.cookies.set(PARTICIPANT_COOKIE_NAME, createParticipantSessionToken(participantId), {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 8 * 60 * 60,
+      });
+      return response;
     } catch (error: unknown) {
       const constraint = typeof error === 'object' && error !== null && 'constraint' in error
         ? String(error.constraint)

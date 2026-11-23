@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { saveParticipantAnswers } from '@/lib/quiz';
+import { isParticipantRequest } from '@/lib/participant-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +27,9 @@ export async function POST(request: Request) {
         { success: false, error: 'Data jawaban tidak valid.' },
         { status: 400 }
       );
+    }
+    if (!isParticipantRequest(request, user_id)) {
+      return NextResponse.json({ success: false, error: 'Sesi peserta tidak valid atau telah berakhir.' }, { status: 401 });
     }
 
     const final_score = await saveParticipantAnswers(

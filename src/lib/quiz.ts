@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto';
 import { asRows, getDatabase } from '@/lib/db';
+import {
+  calculateCategoryScores,
+  calculateDiscScore,
+  calculateSubcategoryScores,
+  ScoringInputRow,
+} from '@/lib/assessment-scoring';
 import { Answer, Participant, Question } from '@/types';
 
 interface ParticipantInput {
@@ -134,19 +140,16 @@ export async function saveParticipantAnswers(
   if (testRows.length === 0) throw new Error('Data tes peserta tidak ditemukan.');
   if (testRows[0].status !== 'IN_PROGRESS') throw new Error('Tes peserta sudah selesai.');
 
-  const answerChecks: AnswerCheck[] = [];
-  for (const answer of answers) {
-    const rows = asRows<AnswerCheck>(await sql`
-      SELECT a.question_id, a.answer_id, a.is_true, q.is_scored
-      FROM db_answer a
-      JOIN db_question q ON q.question_id = a.question_id
-      WHERE a.question_id = ${answer.question_id}
-        AND a.answer_id = ${answer.answer_id}
-        AND q.status = 'PUBLISHED'
-      LIMIT 1
-    `);
-    if (rows.length === 0) throw new Error('Jawaban tidak cocok dengan soal yang tersedia.');
-    answerChecks.push(rows[0]);
+  const submittedAnswers = JSON.stringify(answers);
+  const answerChecks = asRows<AnswerCheck>(await sql`
+    SELECT a.question_id, a.answer_id, a.is_true, q.is_scored
+    FROM jsonb_to_recordset(${submittedAnswers}::jsonb) AS submitted(question_id text, answer_id text)
+    JOIN db_answer a ON a.question_id = submitted.question_id AND a.answer_id = submitted.answer_id
+    JOIN db_question q ON q.question_id = a.question_id
+    WHERE q.status = 'PUBLISHED'
+  `);
+  if (answerChecks.length !== answers.length) {
+    throw new Error('Jawaban tidak cocok dengan soal yang tersedia.');
   }
 
   const correctCount = answerChecks.filter((answer) => answer.is_scored && answer.is_true).length;
@@ -160,17 +163,115 @@ export async function saveParticipantAnswers(
     ? '0.00'
     : ((correctCount / totalScoredQuestions) * 100).toFixed(2);
 
-  await sql.transaction((tx) => [
+  const scoreRows = asRows<ScoringInputRow>(await sql`
+    WITH submitted_answers AS (
+      SELECT question_id, answer_id
+      FROM jsonb_to_recordset(${submittedAnswers}::jsonb) AS submitted(question_id text, answer_id text)
+    ), competency_scores AS (
+      SELECT s.category_id, s.subcat_id, s.subcat_name,
+             SUM(CASE WHEN a.is_true THEN av.subcat_value::numeric ELSE 0 END) AS denominator,
+             SUM(CASE WHEN a.is_true AND selected.answer_id IS NOT NULL THEN av.subcat_value::numeric ELSE 0 END) AS numerator
+      FROM db_answer_value av
+      JOIN db_answer a ON a.answer_id = av.answer_id
+      JOIN db_question q ON q.question_id = a.question_id
+      JOIN db_subcat s ON s.subcat_id = av.subcat_id
+      LEFT JOIN submitted_answers selected
+        ON selected.question_id = q.question_id AND selected.answer_id = a.answer_id
+      WHERE q.status = 'PUBLISHED'
+        AND q.is_scored
+        AND lower(btrim(s.subcat_name)) NOT IN ('ekstrovert', 'introvert', 'task oriented', 'people oriented')
+      GROUP BY s.category_id, s.subcat_id, s.subcat_name
+      HAVING SUM(CASE WHEN a.is_true THEN av.subcat_value::numeric ELSE 0 END) > 0
+    ), axis_question_max AS (
+      SELECT s.subcat_id, q.question_id, MAX(av.subcat_value)::numeric AS max_value
+      FROM db_answer_value av
+      JOIN db_answer a ON a.answer_id = av.answer_id
+      JOIN db_question q ON q.question_id = a.question_id
+      JOIN db_subcat s ON s.subcat_id = av.subcat_id
+      WHERE q.status = 'PUBLISHED'
+        AND NOT q.is_scored
+        AND lower(btrim(s.subcat_name)) IN ('ekstrovert', 'introvert', 'task oriented', 'people oriented')
+      GROUP BY s.subcat_id, q.question_id
+    ), axis_denominators AS (
+      SELECT subcat_id, SUM(max_value) AS denominator
+      FROM axis_question_max
+      GROUP BY subcat_id
+    ), axis_numerators AS (
+      SELECT s.subcat_id, SUM(av.subcat_value)::numeric AS numerator
+      FROM submitted_answers selected
+      JOIN db_answer a
+        ON a.question_id = selected.question_id AND a.answer_id = selected.answer_id
+      JOIN db_question q ON q.question_id = a.question_id
+      JOIN db_answer_value av ON av.answer_id = a.answer_id
+      JOIN db_subcat s ON s.subcat_id = av.subcat_id
+      WHERE q.status = 'PUBLISHED'
+        AND NOT q.is_scored
+        AND lower(btrim(s.subcat_name)) IN ('ekstrovert', 'introvert', 'task oriented', 'people oriented')
+      GROUP BY s.subcat_id
+    )
+    SELECT category_id, subcat_id, subcat_name, numerator::text, denominator::text
+    FROM competency_scores
+    UNION ALL
+    SELECT s.category_id, s.subcat_id, s.subcat_name,
+           COALESCE(n.numerator, 0)::text AS numerator, d.denominator::text AS denominator
+    FROM axis_denominators d
+    JOIN db_subcat s ON s.subcat_id = d.subcat_id
+    LEFT JOIN axis_numerators n ON n.subcat_id = d.subcat_id
+  `);
+  const subcategoryScores = calculateSubcategoryScores(scoreRows);
+  const categoryScores = calculateCategoryScores(subcategoryScores);
+  const discScore = calculateDiscScore(subcategoryScores);
+
+  const transactionResults = await sql.transaction((tx) => [
+    tx`
+      SELECT status
+      FROM db_participant_test
+      WHERE participant_id = ${userId}
+      FOR UPDATE
+    `,
     ...answerChecks.map((answer) => tx`
       INSERT INTO db_participants_answer (participant_id, question_id, answer_id, is_true)
       VALUES (${userId}, ${answer.question_id}, ${answer.answer_id}, ${answer.is_true})
     `),
+    ...subcategoryScores.map((subcategory) => tx`
+      INSERT INTO db_analizes (participant_id, subcat_id, score_point)
+      SELECT ${userId}, ${subcategory.subcat_id}, ${subcategory.score_point.toFixed(2)}
+      WHERE EXISTS (
+        SELECT 1 FROM db_participant_test
+        WHERE participant_id = ${userId} AND status = 'IN_PROGRESS'
+      )
+    `),
+    ...categoryScores.map((category) => tx`
+      INSERT INTO db_analizes (participant_id, category_id, score_point)
+      SELECT ${userId}, ${category.category_id}, ${category.score_point.toFixed(2)}
+      WHERE EXISTS (
+        SELECT 1 FROM db_participant_test
+        WHERE participant_id = ${userId} AND status = 'IN_PROGRESS'
+      )
+    `),
+    ...(discScore ? [tx`
+      INSERT INTO db_disc (
+        participant_id, dominance, influence, steadiness, conscientiousness
+      )
+      SELECT
+        ${userId}, ${discScore.dominance.toFixed(2)}, ${discScore.influence.toFixed(2)},
+        ${discScore.steadiness.toFixed(2)}, ${discScore.conscientiousness.toFixed(2)}
+      WHERE EXISTS (
+        SELECT 1 FROM db_participant_test
+        WHERE participant_id = ${userId} AND status = 'IN_PROGRESS'
+      )
+    `] : []),
     tx`
       UPDATE db_participant_test
       SET status = 'COMPLETED', completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
       WHERE participant_id = ${userId} AND status = 'IN_PROGRESS'
+      RETURNING participant_id
     `,
   ]);
+  const completedRows = asRows<{ participant_id: string }>(
+    transactionResults[transactionResults.length - 1]
+  );
+  if (completedRows.length === 0) throw new Error('Tes peserta sudah selesai.');
 
   return score;
 }
