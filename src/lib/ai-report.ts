@@ -64,6 +64,33 @@ const reportSchema = {
   ],
 };
 
+const openRouterReportSchema = {
+  type: 'object',
+  properties: {
+    disc_summary: { type: 'string' },
+    disc_pros: { type: 'array', items: { type: 'string' } },
+    disc_cons: { type: 'array', items: { type: 'string' } },
+    strength_text: { type: 'string' },
+    strength_tagline: { type: 'string' },
+    weakness_text: { type: 'string' },
+    weakness_tagline: { type: 'string' },
+    development_text: { type: 'string' },
+    development_tagline: { type: 'string' },
+  },
+  required: [
+    'disc_summary',
+    'disc_pros',
+    'disc_cons',
+    'strength_text',
+    'strength_tagline',
+    'weakness_text',
+    'weakness_tagline',
+    'development_text',
+    'development_tagline',
+  ],
+  additionalProperties: false,
+};
+
 const systemInstruction = [
   'Anda adalah analis asesmen kompetensi kerja untuk posisi pengemudi truk, kurir, dan logistik di Indonesia.',
   'Tugas Anda hanya menyusun narasi kelebihan, kekurangan, dan saran pengembangan berdasarkan persentase agregat kategori, subkategori, dan DISC yang diberikan.',
@@ -77,11 +104,16 @@ const systemInstruction = [
   'Persentase lebih tinggi menunjukkan capaian relatif lebih baik pada metrik tersebut; persentase lebih rendah menunjukkan area pengembangan.',
   'Jangan menyebut suatu metrik sebagai kelemahan mutlak hanya karena nilainya paling rendah jika nilainya masih tinggi; jelaskan secara proporsional.',
   'Jika data metrik tidak cukup untuk menyimpulkan sesuatu, nyatakan keterbatasan itu secara jelas.',
+  'Keluarkan hanya field yang tercantum dalam skema. Jangan menambahkan nama, alamat, identitas, nilai akhir, atau status peserta.',
   'Kembalikan JSON sesuai skema: ringkasan DISC, 2-3 sisi positif DISC, 2-3 area perhatian DISC, kelebihan, kekurangan, dan saran pengembangan.',
   'Setiap teks harus singkat agar muat dalam laporan PDF satu halaman.',
 ].join(' ');
 
-const AI_TIMEOUT_MS = 30_000;
+const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+const DEFAULT_GEMINI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_OPENROUTER_FALLBACK_MODEL = 'openai/gpt-4o-mini';
+const AI_PROVIDER_TIMEOUT_MS = 8_000;
+const AI_TOTAL_TIMEOUT_MS = 25_000;
 const MAX_OUTPUT_TOKENS = 1100;
 
 function getErrorMessage(payload: unknown, fallback: string): string {
@@ -200,14 +232,14 @@ function parseReport(raw: string): AiAssessmentReport {
  */
 async function callGemini(
   input: AiAssessmentInput,
+  model: string,
+  timeoutMs: number,
 ): Promise<AiAssessmentReport> {
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY belum dikonfigurasi.');
   }
-
-  const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
   const endpoint =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -236,7 +268,7 @@ async function callGemini(
       },
     }),
     cache: 'no-store',
-    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   const payload = await readJsonResponse(response);
@@ -295,19 +327,13 @@ async function callGemini(
  */
 async function callOpenRouter(
   input: AiAssessmentInput,
+  model: string,
+  timeoutMs: number,
 ): Promise<AiAssessmentReport> {
   const apiKey = process.env.OPENROUTER_API_KEY;
 
   if (!apiKey) {
     throw new Error('OPENROUTER_API_KEY belum dikonfigurasi.');
-  }
-
-  const model = process.env.OPENROUTER_MODEL;
-
-  if (!model) {
-    throw new Error(
-      'OPENROUTER_MODEL belum dikonfigurasi. Isi dengan Model ID dari OpenRouter.',
-    );
   }
 
   const response = await fetch(
@@ -334,13 +360,19 @@ async function callOpenRouter(
           },
         ],
         response_format: {
-          type: 'json_object',
+          type: 'json_schema',
+          json_schema: {
+            name: 'assessment_report',
+            strict: true,
+            schema: openRouterReportSchema,
+          },
         },
+        provider: { zdr: true },
         temperature: 0.35,
         max_tokens: MAX_OUTPUT_TOKENS,
       }),
       cache: 'no-store',
-      signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     },
   );
 
@@ -406,42 +438,57 @@ export async function generateAiAssessment(
   }
 
   const failures: string[] = [];
+  const deadline = Date.now() + AI_TOTAL_TIMEOUT_MS;
 
-  // PRIORITAS 1: GOOGLE GEMINI
+  // Try the configured Gemini model, then a smaller model when it is unavailable.
   if (process.env.GEMINI_API_KEY) {
-    try {
-      return await callGemini(input);
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : 'Kesalahan Gemini tidak diketahui.';
+    const models = [
+      process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
+      process.env.GEMINI_FALLBACK_MODEL || DEFAULT_GEMINI_FALLBACK_MODEL,
+    ].filter((model, index, availableModels) => availableModels.indexOf(model) === index);
 
-      failures.push(`Gemini: ${message}`);
+    for (const model of models) {
+      const timeoutMs = Math.min(AI_PROVIDER_TIMEOUT_MS, deadline - Date.now());
+      if (timeoutMs <= 0) break;
 
-      console.warn(
-        'Gemini report generation failed; trying OpenRouter fallback:',
-        message,
-      );
+      try {
+        return await callGemini(input, model, timeoutMs);
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : 'Kesalahan Gemini tidak diketahui.';
+
+        failures.push(`Gemini (${model}): ${message}`);
+        console.warn('Gemini report generation failed:', model, message);
+      }
     }
   }
 
-  // PRIORITAS 2: OPENROUTER FALLBACK
+  // ZDR routing keeps report metrics on providers that do not retain request data.
   if (process.env.OPENROUTER_API_KEY) {
-    try {
-      return await callOpenRouter(input);
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : 'Kesalahan OpenRouter tidak diketahui.';
+    const models = [
+      process.env.OPENROUTER_MODEL,
+      process.env.OPENROUTER_FALLBACK_MODEL || DEFAULT_OPENROUTER_FALLBACK_MODEL,
+    ].filter((model, index, availableModels): model is string =>
+      Boolean(model) && availableModels.indexOf(model) === index
+    );
 
-      failures.push(`OpenRouter: ${message}`);
+    for (const model of models) {
+      const timeoutMs = Math.min(AI_PROVIDER_TIMEOUT_MS, deadline - Date.now());
+      if (timeoutMs <= 0) break;
 
-      console.error(
-        'OpenRouter report generation failed:',
-        message,
-      );
+      try {
+        return await callOpenRouter(input, model, timeoutMs);
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : 'Kesalahan OpenRouter tidak diketahui.';
+
+        failures.push(`OpenRouter (${model}): ${message}`);
+        console.error('OpenRouter report generation failed:', model, message);
+      }
     }
   }
 

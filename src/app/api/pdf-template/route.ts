@@ -1,24 +1,12 @@
 import { NextResponse } from 'next/server';
 import { isAdminRequest } from '@/lib/admin-auth';
 import { asRows, getDatabase } from '@/lib/db';
-import {
-  DEFAULT_PDF_CSS_TEMPLATE,
-  DEFAULT_PDF_HTML_TEMPLATE,
-  LEGACY_DEFAULT_PDF_CSS_TEMPLATE,
-  LEGACY_DEFAULT_PDF_HTML_TEMPLATE,
-  PREVIOUS_DEFAULT_PDF_HTML_TEMPLATE,
-  PREVIOUS_DEFAULT_PDF_CSS_TEMPLATE,
-} from '@/lib/pdf-template';
 
 export const dynamic = 'force-dynamic';
 
 interface PdfTemplate {
   html_template: string;
   css_template: string;
-}
-
-function normalizeTemplate(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
 }
 
 export async function GET() {
@@ -31,28 +19,13 @@ export async function GET() {
       LIMIT 1
     `);
     if (rows.length === 0) {
-      return NextResponse.json({
-        success: true,
-        data: { html_template: DEFAULT_PDF_HTML_TEMPLATE, css_template: DEFAULT_PDF_CSS_TEMPLATE },
-      });
+      return NextResponse.json(
+        { success: false, error: 'Template PDF belum dikonfigurasi di database.' },
+        { status: 404 }
+      );
     }
 
-    const template = rows[0];
-    const isOldBuiltInTemplate = (
-      normalizeTemplate(template.html_template) === normalizeTemplate(LEGACY_DEFAULT_PDF_HTML_TEMPLATE) &&
-      normalizeTemplate(template.css_template) === normalizeTemplate(LEGACY_DEFAULT_PDF_CSS_TEMPLATE)
-    ) || (
-      normalizeTemplate(template.html_template) === normalizeTemplate(PREVIOUS_DEFAULT_PDF_HTML_TEMPLATE) &&
-      normalizeTemplate(template.css_template) === normalizeTemplate(PREVIOUS_DEFAULT_PDF_CSS_TEMPLATE)
-    );
-    if (isOldBuiltInTemplate) {
-      return NextResponse.json({
-        success: true,
-        data: { html_template: DEFAULT_PDF_HTML_TEMPLATE, css_template: DEFAULT_PDF_CSS_TEMPLATE },
-      });
-    }
-
-    return NextResponse.json({ success: true, data: template });
+    return NextResponse.json({ success: true, data: rows[0] });
   } catch (error: unknown) {
     console.error('Gagal memuat template PDF:', error);
     return NextResponse.json(
