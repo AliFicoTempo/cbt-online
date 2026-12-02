@@ -1,0 +1,298 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Executive Assessment Report - {{nama_lengkap}}</title>
+</head>
+<body>
+
+  <!-- ===================================================================== -->
+  <!-- HALAMAN 1: EXECUTIVE SUMMARY, CAPAIAN KATEGORI & PETA KEPRIBADIAN DISC -->
+  <!-- ===================================================================== -->
+  <div class="page pdf-page">
+    <!-- Top Editorial Banner -->
+    <header class="exec-header">
+      <div class="brand-left">
+        <div class="logo-frame">
+          <img src="{{logo_perusahaan}}" alt="Logo Perusahaan" class="brand-logo" />
+        </div>
+        <div class="title-stack">
+          <div class="eyebrow">CONFIDENTIAL ASSESSMENT DOSSIER</div>
+          <h1 class="main-title">Laporan Evaluasi Kompetensi &amp; Profil Kepribadian</h1>
+        </div>
+      </div>
+      <div class="header-right">
+        <span class="id-chip">ID: <strong>{{participant_id}}</strong></span>
+        <span class="verif-chip">REF: {{verification_code}}</span>
+      </div>
+    </header>
+
+    <!-- Hero Section: Profile Card & Score Showcase -->
+    <section class="hero-panel">
+      <div class="profile-card">
+        <div class="card-kicker">PROFIL KANDIDAT / PESERTA</div>
+        <div class="candidate-name">{{nama_lengkap}}</div>
+        <div class="profile-grid">
+          <div class="p-item">
+            <span class="p-label">Nomor Induk Kependudukan</span>
+            <span class="p-value mono">{{nik_ktp}}</span>
+          </div>
+          <div class="p-item">
+            <span class="p-label">ID Peserta</span>
+            <span class="p-value mono">{{participant_id}}</span>
+          </div>
+          <div class="p-item full">
+            <span class="p-label">Waktu Penyelesaian Asesmen</span>
+            <span class="p-value">{{completed_at}}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="score-showcase {{status_class}}">
+        <span class="sc-eyebrow">SKOR KOMPETENSI</span>
+        <div class="sc-value">{{final_score}}</div>
+        <div class="sc-pill {{status_class}}">{{status_result}}</div>
+        <span class="sc-caption">Evaluasi butir terukur (<code>is_scored = true</code>)</span>
+      </div>
+    </section>
+
+    <!-- Ringkasan Pilar Kategori -->
+    <section class="panel-box">
+      <div class="panel-head">
+        <h2 class="panel-title">Pilar Capaian Kategori</h2>
+        <span class="panel-hint">Agregat rata-rata indikator aktif (0% &ndash; 100%)</span>
+      </div>
+      <div class="category-columns-grid">
+        {{CATEGORY_CHART_COLUMNS}}
+      </div>
+    </section>
+
+    <!-- Rincian Indikator Subkategori -->
+    <section class="panel-box">
+      <div class="panel-head">
+        <h2 class="panel-title">Spektrum Indikator Subkategori</h2>
+        <span class="panel-hint">Pemetaan terperinci seluruh aspek kompetensi &amp; karakter</span>
+      </div>
+      <div class="subcat-list">
+        {{SUBCATEGORY_CHART_ROWS}}
+      </div>
+    </section>
+
+    <!-- Pemetaan Kepribadian DISC -->
+    <section class="panel-box no-mb">
+      <div class="panel-head">
+        <h2 class="panel-title">Peta Dinamika Kepribadian DISC</h2>
+        <span class="panel-hint">Proporsi 4 dimensi perilaku (Total = 100,00%)</span>
+      </div>
+
+      <div class="disc-modern-grid">
+        <!-- 4 Kartu Dimensi Elegan -->
+        <div class="disc-stack">
+          <div class="disc-row-card tone-d">
+            <div class="disc-emblem">D</div>
+            <div class="disc-meta">
+              <div class="disc-title-row">
+                <span class="disc-label">Dominance</span>
+                <span class="disc-score">{{dominance}}</span>
+              </div>
+              <div class="disc-bar-bg"><div class="disc-bar-fill" style="width: {{dominance}};"></div></div>
+              <span class="disc-sub">Tegas &bull; Eksekutor Cepat &bull; Berorientasi Target</span>
+            </div>
+          </div>
+
+          <div class="disc-row-card tone-i">
+            <div class="disc-emblem">I</div>
+            <div class="disc-meta">
+              <div class="disc-title-row">
+                <span class="disc-label">Influence</span>
+                <span class="disc-score">{{influence}}</span>
+              </div>
+              <div class="disc-bar-bg"><div class="disc-bar-fill" style="width: {{influence}};"></div></div>
+              <span class="disc-sub">Ekspresif &bull; Persuasif &bull; Membangun Energi Tim</span>
+            </div>
+          </div>
+
+          <div class="disc-row-card tone-s">
+            <div class="disc-emblem">S</div>
+            <div class="disc-meta">
+              <div class="disc-title-row">
+                <span class="disc-label">Steadiness</span>
+                <span class="disc-score">{{steadiness}}</span>
+              </div>
+              <div class="disc-bar-bg"><div class="disc-bar-fill" style="width: {{steadiness}};"></div></div>
+              <span class="disc-sub">Konsisten &bull; Sabar &bull; Menjaga Harmoni</span>
+            </div>
+          </div>
+
+          <div class="disc-row-card tone-c">
+            <div class="disc-emblem">C</div>
+            <div class="disc-meta">
+              <div class="disc-title-row">
+                <span class="disc-label">Conscientiousness</span>
+                <span class="disc-score">{{conscientiousness}}</span>
+              </div>
+              <div class="disc-bar-bg"><div class="disc-bar-fill" style="width: {{conscientiousness}};"></div></div>
+              <span class="disc-sub">Presisi &bull; Analitis &bull; Patuh Standar Mutu</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- DISC Four-Quadrant Chart -->
+        <div class="compass-stage">
+          <span class="c-axis c-top">EKSTROVERT</span>
+          <span class="c-axis c-bottom">INTROVERT</span>
+          <span class="c-axis c-left">TASK</span>
+          <span class="c-axis c-right">PEOPLE</span>
+
+          <div class="compass-board">
+            <!-- Lingkaran konsentris target -->
+            <div class="ring ring-outer"></div>
+            <div class="ring ring-mid"></div>
+            <div class="ring ring-inner"></div>
+
+            <!-- Sumbu silang -->
+            <div class="crosshair-v"></div>
+            <div class="crosshair-h"></div>
+
+            <!-- Petal size follows each dimension percentage -->
+            <div class="petal petal-d" style="width: {{dominance}}; height: {{dominance}};">
+              <span>D</span>
+            </div>
+            <div class="petal petal-i" style="width: {{influence}}; height: {{influence}};">
+              <span>I</span>
+            </div>
+            <div class="petal petal-c" style="width: {{conscientiousness}}; height: {{conscientiousness}};">
+              <span>C</span>
+            </div>
+            <div class="petal petal-s" style="width: {{steadiness}}; height: {{steadiness}};">
+              <span>S</span>
+            </div>
+
+            <div class="center-pivot"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="doc-footer">
+      <span>Halaman 1 dari 2 &bull; {{nama_lengkap}} ({{participant_id}})</span>
+      <span>Dokumen Terenkripsi &bull; Kode: <strong>{{verification_code}}</strong></span>
+    </footer>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- HALAMAN 2: ANALISIS KUALITATIF AI (SANTAI & WITTY) + DISCLAIMER TEGAS -->
+  <!-- ===================================================================== -->
+  <div class="page pdf-page page-break">
+    <header class="exec-header compact">
+      <div class="brand-left">
+        <div class="logo-frame small">
+          <img src="{{logo_perusahaan}}" alt="Logo Perusahaan" class="brand-logo small" />
+        </div>
+        <div class="title-stack">
+          <div class="eyebrow">PERSONALITY &amp; BEHAVIORAL INSIGHTS</div>
+          <h1 class="main-title small">Bedah Karakter &amp; Catatan Pengembangan</h1>
+        </div>
+      </div>
+      <div class="header-right">
+        <span class="id-chip">{{nama_lengkap}}</span>
+        <span class="verif-chip">Skor: {{final_score}} ({{status_result}})</span>
+      </div>
+    </header>
+
+    <!-- Sintesis Perilaku DISC -->
+    <section class="panel-box compact-mb">
+      <div class="panel-head">
+        <h2 class="panel-title">Membaca Gaya Kerja &amp; Karaktermu (DISC)</h2>
+        <span class="panel-hint">Analisis kecenderungan alami di lapangan</span>
+      </div>
+      <p class="editorial-lead">{{ai_disc_summary}}</p>
+
+      <div class="dual-insight-grid">
+        <div class="insight-col plus">
+          <div class="insight-col-head">
+            <span class="dot plus"></span>
+            <h3>Nilai Jual &amp; Sisi Kerenmu</h3>
+          </div>
+          <ul class="insight-list">
+            {{ai_disc_pros_html}}
+          </ul>
+        </div>
+
+        <div class="insight-col minus">
+          <div class="insight-col-head">
+            <span class="dot minus"></span>
+            <h3>Rem Tangan yang Perlu Dijaga</h3>
+          </div>
+          <ul class="insight-list">
+            {{ai_disc_cons_html}}
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 Kartu Narasi AI -->
+    <section class="narrative-stack">
+      <article class="narrative-card card-strength">
+        <div class="nc-top">
+          <span class="nc-tag tag-strength">SENJATA ANDALAN</span>
+          <h3 class="nc-headline">{{ai_strength_tagline}}</h3>
+        </div>
+        <p class="nc-copy">{{ai_strength_text}}</p>
+      </article>
+
+      <article class="narrative-card card-weakness">
+        <div class="nc-top">
+          <span class="nc-tag tag-weakness">TITIK BLIND-SPOT</span>
+          <h3 class="nc-headline">{{ai_weakness_tagline}}</h3>
+        </div>
+        <p class="nc-copy">{{ai_weakness_text}}</p>
+      </article>
+
+      <article class="narrative-card card-dev">
+        <div class="nc-top">
+          <span class="nc-tag tag-dev">UPGRADE LEVEL BERIKUTNYA</span>
+          <h3 class="nc-headline">{{ai_development_tagline}}</h3>
+        </div>
+        <p class="nc-copy">{{ai_development_text}}</p>
+      </article>
+    </section>
+
+    <!-- Verifikasi Keaslian Dokumen -->
+    <section class="verif-strip">
+      <div class="verif-info">
+        <div class="verif-heading">OTENTIKASI DOKUMEN DIGITAL</div>
+        <p class="verif-sub">
+          Validasi keaslian laporan ini secara daring melalui tautan resmi penyelenggara:
+        </p>
+        <div class="verif-link-text">{{verification_link}}</div>
+        <div class="verif-portal-text">Portal: {{verification_url}}</div>
+      </div>
+      <div class="verif-stamp">
+        <span class="stamp-caption">KODE OTENTIKASI</span>
+        <div class="stamp-code">{{verification_code}}</div>
+        <span class="stamp-time">{{created_at}}</span>
+      </div>
+    </section>
+
+    <!-- DISCLAIMER TEGAS BERWARNA MERAH MENYALA -->
+    <section class="disclaimer-alert" role="alert">
+      <div class="disclaimer-header">
+        <span class="disclaimer-icon">!</span>
+        <span class="disclaimer-title">DISCLAIMER &amp; BATASAN TANGGUNG JAWAB HUKUM</span>
+      </div>
+      <p class="disclaimer-body">
+        Hasil tes ini <strong>HANYA</strong> merepresentasikan kompetensi, karakter, dan kondisi peserta tes pada saat ujian diadakan. Selain itu, hasil tes ini <strong>HANYA DAPAT DIGUNAKAN</strong> oleh penyelenggara untuk keperluan penilaian tes yang sedang diadakan; segala bentuk penggunaan, penyebarluasan, atau pemanfaatan hasil tes di luar keperluan tersebut <strong>BUKAN MERUPAKAN TANGGUNG JAWAB PENYELENGGARA</strong>, serta wajib berdasarkan persetujuan tertulis dan ketentuan hukum yang berlaku.
+      </p>
+    </section>
+
+    <footer class="doc-footer">
+      <span>Halaman 2 dari 2 &bull; Confidential Assessment Report</span>
+      <span>Diterbitkan: {{created_at}}</span>
+    </footer>
+  </div>
+
+</body>
+</html>

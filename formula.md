@@ -186,39 +186,7 @@ Dengan demikian, jumlah akhir keempat dimensi tetap tepat `100.00`.
 
 ## 5. Skala Diagram Kuadran DISC untuk Template PDF
 
-Diagram DISC pada template HTML menggunakan kotak Cartesian empat kuadran. Lebar atau tinggi maksimal setiap kuadran adalah 50% dari kotak induk.
-
-Nilai `width` dan `height` blok warna menggunakan skala maksimal **45%**, sehingga masih tersedia ruang di tepi kotak.
-
-### Formula
-
-Tentukan nilai maksimum dari keempat dimensi:
-
-\[
-M = \max(D, I, S, C)
-\]
-
-Kemudian hitung ukuran setiap sisi:
-
-\[
-\text{disc\_left\_pct} =
-\frac{\max(D, C)}{M} \times 45
-\]
-
-\[
-\text{disc\_right\_pct} =
-\frac{\max(I, S)}{M} \times 45
-\]
-
-\[
-\text{disc\_top\_pct} =
-\frac{\max(D, I)}{M} \times 45
-\]
-
-\[
-\text{disc\_bottom\_pct} =
-\frac{\max(C, S)}{M} \times 45
-\]
+Diagram DISC pada template HTML menggunakan kotak empat kuadran. Setiap petal menggunakan persentase dimensinya sendiri untuk `width` dan `height`; CSS membatasi ukuran maksimum menjadi 45% dari kotak. Diagram ini tidak menormalisasi ukuran petal terhadap dimensi tertinggi.
 
 ---
 
@@ -255,12 +223,8 @@ Jumlah kategori dan sub-kategori tidak ditetapkan di backend; data dirakit berda
 | `{{influence}}` | Persentase Influence |
 | `{{steadiness}}` | Persentase Steadiness |
 | `{{conscientiousness}}` | Persentase Conscientiousness |
-| `{{disc_left_pct}}` | Ukuran sisi kiri berdasarkan D/C, skala maksimum 45% |
-| `{{disc_right_pct}}` | Ukuran sisi kanan berdasarkan I/S, skala maksimum 45% |
-| `{{disc_top_pct}}` | Ukuran sisi atas berdasarkan D/I, skala maksimum 45% |
-| `{{disc_bottom_pct}}` | Ukuran sisi bawah berdasarkan C/S, skala maksimum 45% |
 
-Template bawaan saat ini menampilkan empat nilai DISC dalam kartu tetap; variabel ukuran tersedia untuk template khusus.
+Nilai DISC diformat sebagai persentase. Template bawaan menampilkannya sebagai label dan batang, serta memakai nilai yang sama untuk ukuran petal kuadran. Jika data DISC tidak tersedia, label menampilkan `—` dan ukuran batang/petal menjadi nol.
 
 ### 6.4. Narasi hasil analisis AI
 

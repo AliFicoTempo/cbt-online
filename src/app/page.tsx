@@ -145,10 +145,6 @@ function createPdfDocument(
   const statusResult = report.status_result.toLowerCase() === 'lulus' || score >= 75 ? 'LULUS' : 'GAGAL';
   const statusClass = statusResult === 'LULUS' ? 'pass' : 'fail';
   const disc = report.disc;
-  const discMax = disc
-    ? Math.max(disc.dominance, disc.influence, disc.steadiness, disc.conscientiousness)
-    : 0;
-  const discScale = (value: number) => discMax > 0 ? `${((value / discMax) * 45).toFixed(2)}%` : '0%';
   const ai = report.ai_analysis;
   const aiFallback = report.ai_analysis_error
     ? 'Analisis AI gagal diproses. Data skor tetap ditampilkan sebagai hasil utama.'
@@ -171,10 +167,6 @@ function createPdfDocument(
     influence: disc ? `${formatPercentage(disc.influence)}%` : '—',
     steadiness: disc ? `${formatPercentage(disc.steadiness)}%` : '—',
     conscientiousness: disc ? `${formatPercentage(disc.conscientiousness)}%` : '—',
-    disc_left_pct: disc ? discScale(Math.max(disc.dominance, disc.conscientiousness)) : '0%',
-    disc_right_pct: disc ? discScale(Math.max(disc.influence, disc.steadiness)) : '0%',
-    disc_top_pct: disc ? discScale(Math.max(disc.dominance, disc.influence)) : '0%',
-    disc_bottom_pct: disc ? discScale(Math.max(disc.conscientiousness, disc.steadiness)) : '0%',
     ai_disc_summary: ai?.disc_summary || (disc ? aiFallback : 'Data DISC belum tersedia pada hasil asesmen.'),
     ai_disc_pros_html: createSafeList(ai?.disc_pros || [], aiFallback),
     ai_disc_cons_html: createSafeList(ai?.disc_cons || [], aiFallback),
@@ -188,6 +180,7 @@ function createPdfDocument(
     verification_url: verificationUrl,
     verification_link: verificationLink.toString(),
     verification_code: report.verification_token,
+    verification_qr: `<img class="verification-qr-image" src="${new URL(`/api/qr?text=${encodeURIComponent(verificationUrl)}`, origin).toString()}" alt="QR Code verifikasi dokumen">`,
     created_at: dateNow,
     SUBCATEGORY_CHART_ROWS: createSubcategoryChartRows(report.subcategories),
     CATEGORY_CHART_COLUMNS: createCategoryChartColumns(report.categories),
@@ -196,7 +189,7 @@ function createPdfDocument(
   const resolvedTemplate = htmlTemplate.replace(/\{\{([a-z0-9_-]+)\}\}/gi, (placeholder, key: string) => {
     const value = values[key];
     if (value === undefined) return placeholder;
-    return ['SUBCATEGORY_CHART_ROWS', 'CATEGORY_CHART_COLUMNS', 'ai_disc_pros_html', 'ai_disc_cons_html'].includes(key)
+    return ['SUBCATEGORY_CHART_ROWS', 'CATEGORY_CHART_COLUMNS', 'ai_disc_pros_html', 'ai_disc_cons_html', 'verification_qr'].includes(key)
       ? value
       : escapeHtml(value);
   });
@@ -208,12 +201,12 @@ function createPdfDocument(
   const htmlFragment = bodyMatch ? bodyMatch[1] : resolvedTemplate;
   const safeCss = cssTemplate.replace(/<\/style/gi, '<\\/style');
   const wrapperCss = `
-    html,body{width:794px;margin:0;padding:0;background:#fff}
-    #pdf-page{position:relative;width:794px;height:1123px;overflow:hidden;background:#fff}
-    #pdf-content{width:794px;transform-origin:top left}
-    .report{margin:0 auto!important;box-shadow:none!important}
+    html,body{margin:0;padding:0;background:#fff}
+    #pdf-content{width:794px;margin:0 auto}
+    .pdf-page{width:210mm;height:297mm;min-height:297mm;max-height:297mm;overflow:hidden;box-sizing:border-box;page-break-after:always;break-after:page;margin:0 auto;background:#fff}
+    .pdf-page:last-child{page-break-after:auto;break-after:auto}
   `;
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; font-src data:"><style>${safeCss}</style><style>${wrapperCss}</style></head><body><div id="pdf-page"><div id="pdf-content">${htmlFragment}</div></div></body></html>`;
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; font-src data:"><style>${safeCss}</style><style>${wrapperCss}</style></head><body><div id="pdf-content">${htmlFragment}</div></body></html>`;
 }
 
 export default function ParticipantPage() {
@@ -832,17 +825,17 @@ export default function ParticipantPage() {
   const handleCreatePdf = async () => {
     if (pdfGenerationStartedRef.current || !form.user_id || !finalScore) return;
     const frameDocument = pdfFrameRef.current?.contentDocument;
-    const pageElement = frameDocument?.getElementById('pdf-page');
     const contentElement = frameDocument?.getElementById('pdf-content');
-    const reportElement = contentElement?.querySelector<HTMLElement>('.report');
-    if (!pageElement || !contentElement || !reportElement) return;
+    const pageElements: HTMLElement[] = contentElement
+      ? Array.from(contentElement.querySelectorAll<HTMLElement>('.pdf-page')) as HTMLElement[]
+      : [];
+    if (!frameDocument || !contentElement || pageElements.length === 0) return;
 
     pdfGenerationStartedRef.current = true;
     setPdfStatus('loading');
     setPdfError('');
     try {
       const html2canvas = (await import('html2canvas')).default;
-      const { jsPDF } = await import('jspdf');
 
       const imageElements = frameDocument.querySelectorAll('img') as NodeListOf<HTMLImageElement>;
       const imageWaits: Promise<void>[] = [];
@@ -856,30 +849,27 @@ export default function ParticipantPage() {
       }
       await Promise.all(imageWaits);
 
-      const naturalHeight = Math.max(
-        reportElement.scrollHeight,
-        Math.ceil(reportElement.getBoundingClientRect().height),
-        1123
-      );
-      const fitScale = Math.min(1, 1123 / naturalHeight);
-      contentElement.style.transform = `scale(${fitScale})`;
-      contentElement.style.marginLeft = `${(794 - 794 * fitScale) / 2}px`;
-      contentElement.style.width = '794px';
-      contentElement.style.transformOrigin = 'top left';
-
-      const canvas = await html2canvas(pageElement, {
-        scale: 2,
-        backgroundColor: '#ffffff',
-        width: 794,
-        height: 1123,
-        windowWidth: 794,
-        windowHeight: 1123,
-        useCORS: true,
-        logging: false,
-      });
-
+      const { jsPDF } = await import('jspdf');
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
-      pdf.addImage(canvas.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+      for (let index = 0; index < pageElements.length; index += 1) {
+        const pageElement = pageElements[index];
+        pageElement.style.width = '794px';
+        pageElement.style.height = '1123px';
+        pageElement.style.maxHeight = '1123px';
+        pageElement.style.overflow = 'hidden';
+        const canvas = await html2canvas(pageElement, {
+          scale: 2,
+          backgroundColor: '#ffffff',
+          width: 794,
+          height: 1123,
+          windowWidth: 794,
+          windowHeight: 1123,
+          useCORS: true,
+          logging: false,
+        });
+        if (index > 0) pdf.addPage('a4', 'portrait');
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+      }
 
       const formData = new FormData();
       formData.append('participant_id', form.user_id);

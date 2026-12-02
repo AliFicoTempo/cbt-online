@@ -121,7 +121,12 @@ export async function GET(
 
     let aiAnalysis = null;
     let aiAnalysisError: string | null = null;
-    if (!result?.pdf_link && isAiReportConfigured() && (categories.length || subcategories.length || disc)) {
+    const hasAiInput = categories.length > 0 || subcategories.length > 0 || disc !== null;
+    if (!result?.pdf_link && !isAiReportConfigured()) {
+      aiAnalysisError = 'AI belum dikonfigurasi. Isi GEMINI_API_KEY dan/atau OPENROUTER_API_KEY di environment Vercel.';
+      console.error(`[AI_REPORT] ${participantId}: tidak ada API key provider AI.`);
+    }
+    if (!result?.pdf_link && isAiReportConfigured() && hasAiInput) {
       try {
         aiAnalysis = await generateAiAssessment({
           categories: categories.map((item) => ({ name: item.category_name, score: item.score_point })),
@@ -136,6 +141,9 @@ export async function GET(
         aiAnalysisError = error instanceof Error ? error.message : 'Analisis AI gagal dibuat.';
         console.error('AI report generation failed:', error);
       }
+    } else if (!result?.pdf_link && isAiReportConfigured() && !hasAiInput) {
+      aiAnalysisError = 'Data kategori, subkategori, dan DISC tidak tersedia untuk dianalisis.';
+      console.error(`[AI_REPORT] ${participantId}: input analisis kosong. Periksa db_analizes dan db_disc.`);
     }
 
     return NextResponse.json({
