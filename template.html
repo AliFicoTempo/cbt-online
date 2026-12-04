@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -8,11 +7,8 @@
 </head>
 <body>
 
-  <!-- ===================================================================== -->
-  <!-- HALAMAN 1: EXECUTIVE SUMMARY, CAPAIAN KATEGORI & PETA KEPRIBADIAN DISC -->
-  <!-- ===================================================================== -->
   <div class="page pdf-page">
-    <!-- Top Editorial Banner -->
+    <!-- HEADER -->
     <header class="exec-header">
       <div class="brand-left">
         <div class="logo-frame">
@@ -29,7 +25,7 @@
       </div>
     </header>
 
-    <!-- Hero Section: Profile Card & Score Showcase -->
+    <!-- PROFILE + SCORE -->
     <section class="hero-panel">
       <div class="profile-card">
         <div class="card-kicker">PROFIL KANDIDAT / PESERTA</div>
@@ -54,22 +50,22 @@
         <span class="sc-eyebrow">SKOR KOMPETENSI</span>
         <div class="sc-value">{{final_score}}</div>
         <div class="sc-pill {{status_class}}">{{status_result}}</div>
-        <span class="sc-caption">Evaluasi butir terukur (<code>is_scored = true</code>)</span>
+        <span class="sc-caption">Evaluasi butir terukur (is_scored = true)</span>
       </div>
     </section>
 
-    <!-- Ringkasan Pilar Kategori -->
+    <!-- CATEGORY PILLARS -->
     <section class="panel-box">
       <div class="panel-head">
         <h2 class="panel-title">Pilar Capaian Kategori</h2>
-        <span class="panel-hint">Agregat rata-rata indikator aktif (0% &ndash; 100%)</span>
+        <span class="panel-hint">Agregat rata-rata indikator aktif (0% – 100%)</span>
       </div>
       <div class="category-columns-grid">
         {{CATEGORY_CHART_COLUMNS}}
       </div>
     </section>
 
-    <!-- Rincian Indikator Subkategori -->
+    <!-- SUBCATEGORY BARS -->
     <section class="panel-box">
       <div class="panel-head">
         <h2 class="panel-title">Spektrum Indikator Subkategori</h2>
@@ -80,15 +76,14 @@
       </div>
     </section>
 
-    <!-- Pemetaan Kepribadian DISC -->
-    <section class="panel-box no-mb">
+    <!-- DISC MAP -->
+    <section class="panel-box">
       <div class="panel-head">
         <h2 class="panel-title">Peta Dinamika Kepribadian DISC</h2>
         <span class="panel-hint">Proporsi 4 dimensi perilaku (Total = 100,00%)</span>
       </div>
 
       <div class="disc-modern-grid">
-        <!-- 4 Kartu Dimensi Elegan -->
         <div class="disc-stack">
           <div class="disc-row-card tone-d">
             <div class="disc-emblem">D</div>
@@ -98,7 +93,7 @@
                 <span class="disc-score">{{dominance}}</span>
               </div>
               <div class="disc-bar-bg"><div class="disc-bar-fill" style="width: {{dominance}};"></div></div>
-              <span class="disc-sub">Tegas &bull; Eksekutor Cepat &bull; Berorientasi Target</span>
+              <span class="disc-sub">Tegas • Eksekutor Cepat • Berorientasi Target</span>
             </div>
           </div>
 
@@ -110,7 +105,7 @@
                 <span class="disc-score">{{influence}}</span>
               </div>
               <div class="disc-bar-bg"><div class="disc-bar-fill" style="width: {{influence}};"></div></div>
-              <span class="disc-sub">Ekspresif &bull; Persuasif &bull; Membangun Energi Tim</span>
+              <span class="disc-sub">Ekspresif • Persuasif • Membangun Energi Tim</span>
             </div>
           </div>
 
@@ -122,7 +117,7 @@
                 <span class="disc-score">{{steadiness}}</span>
               </div>
               <div class="disc-bar-bg"><div class="disc-bar-fill" style="width: {{steadiness}};"></div></div>
-              <span class="disc-sub">Konsisten &bull; Sabar &bull; Menjaga Harmoni</span>
+              <span class="disc-sub">Konsisten • Sabar • Menjaga Harmoni</span>
             </div>
           </div>
 
@@ -134,12 +129,11 @@
                 <span class="disc-score">{{conscientiousness}}</span>
               </div>
               <div class="disc-bar-bg"><div class="disc-bar-fill" style="width: {{conscientiousness}};"></div></div>
-              <span class="disc-sub">Presisi &bull; Analitis &bull; Patuh Standar Mutu</span>
+              <span class="disc-sub">Presisi • Analitis • Patuh Standar Mutu</span>
             </div>
           </div>
         </div>
 
-        <!-- DISC Four-Quadrant Chart -->
         <div class="compass-stage">
           <span class="c-axis c-top">EKSTROVERT</span>
           <span class="c-axis c-bottom">INTROVERT</span>
@@ -147,16 +141,12 @@
           <span class="c-axis c-right">PEOPLE</span>
 
           <div class="compass-board">
-            <!-- Lingkaran konsentris target -->
             <div class="ring ring-outer"></div>
             <div class="ring ring-mid"></div>
             <div class="ring ring-inner"></div>
-
-            <!-- Sumbu silang -->
             <div class="crosshair-v"></div>
             <div class="crosshair-h"></div>
 
-            <!-- Petal size follows each dimension percentage -->
             <div class="petal petal-d" style="width: {{dominance}}; height: {{dominance}};">
               <span>D</span>
             </div>
@@ -176,34 +166,8 @@
       </div>
     </section>
 
-    <footer class="doc-footer">
-      <span>Halaman 1 dari 2 &bull; {{nama_lengkap}} ({{participant_id}})</span>
-      <span>Dokumen Terenkripsi &bull; Kode: <strong>{{verification_code}}</strong></span>
-    </footer>
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- HALAMAN 2: ANALISIS KUALITATIF AI (SANTAI & WITTY) + DISCLAIMER TEGAS -->
-  <!-- ===================================================================== -->
-  <div class="page pdf-page page-break">
-    <header class="exec-header compact">
-      <div class="brand-left">
-        <div class="logo-frame small">
-          <img src="{{logo_perusahaan}}" alt="Logo Perusahaan" class="brand-logo small" />
-        </div>
-        <div class="title-stack">
-          <div class="eyebrow">PERSONALITY &amp; BEHAVIORAL INSIGHTS</div>
-          <h1 class="main-title small">Bedah Karakter &amp; Catatan Pengembangan</h1>
-        </div>
-      </div>
-      <div class="header-right">
-        <span class="id-chip">{{nama_lengkap}}</span>
-        <span class="verif-chip">Skor: {{final_score}} ({{status_result}})</span>
-      </div>
-    </header>
-
-    <!-- Sintesis Perilaku DISC -->
-    <section class="panel-box compact-mb">
+    <!-- AI DISC INSIGHTS -->
+    <section class="panel-box">
       <div class="panel-head">
         <h2 class="panel-title">Membaca Gaya Kerja &amp; Karaktermu (DISC)</h2>
         <span class="panel-hint">Analisis kecenderungan alami di lapangan</span>
@@ -233,7 +197,7 @@
       </div>
     </section>
 
-    <!-- 3 Kartu Narasi AI -->
+    <!-- 3 NARRATIVE CARDS -->
     <section class="narrative-stack">
       <article class="narrative-card card-strength">
         <div class="nc-top">
@@ -253,44 +217,43 @@
 
       <article class="narrative-card card-dev">
         <div class="nc-top">
-          <span class="nc-tag tag-dev">UPGRADE LEVEL BERIKUTNYA</span>
+          <span class="nc-tag tag-dev">UPGRADE LEVEL</span>
           <h3 class="nc-headline">{{ai_development_tagline}}</h3>
         </div>
         <p class="nc-copy">{{ai_development_text}}</p>
       </article>
     </section>
 
-    <!-- Verifikasi Keaslian Dokumen -->
-    <section class="verif-strip">
-      <div class="verif-info">
-        <div class="verif-heading">OTENTIKASI DOKUMEN DIGITAL</div>
-        <p class="verif-sub">
-          Validasi keaslian laporan ini secara daring melalui tautan resmi penyelenggara:
-        </p>
-        <div class="verif-link-text">{{verification_link}}</div>
-        <div class="verif-portal-text">Portal: {{verification_url}}</div>
-      </div>
-      <div class="verif-stamp">
-        <span class="stamp-caption">KODE OTENTIKASI</span>
-        <div class="stamp-code">{{verification_code}}</div>
-        <span class="stamp-time">{{created_at}}</span>
-      </div>
-    </section>
+    <!-- VERIFICATION + DISCLAIMER -->
+    <div class="bottom-row">
+      <section class="verif-strip">
+        <div class="verif-info">
+          <div class="verif-heading">OTENTIKASI DOKUMEN DIGITAL</div>
+          <p class="verif-sub">Validasi keaslian laporan ini secara daring:</p>
+          <div class="verif-link-text">{{verification_link}}</div>
+          <div class="verif-portal-text">Portal: {{verification_url}}</div>
+        </div>
+        <div class="verif-stamp">
+          <span class="stamp-caption">KODE OTENTIKASI</span>
+          <div class="stamp-code">{{verification_code}}</div>
+          <span class="stamp-time">{{created_at}}</span>
+        </div>
+      </section>
 
-    <!-- DISCLAIMER TEGAS BERWARNA MERAH MENYALA -->
-    <section class="disclaimer-alert" role="alert">
-      <div class="disclaimer-header">
-        <span class="disclaimer-icon">!</span>
-        <span class="disclaimer-title">DISCLAIMER &amp; BATASAN TANGGUNG JAWAB HUKUM</span>
-      </div>
-      <p class="disclaimer-body">
-        Hasil tes ini <strong>HANYA</strong> merepresentasikan kompetensi, karakter, dan kondisi peserta tes pada saat ujian diadakan. Selain itu, hasil tes ini <strong>HANYA DAPAT DIGUNAKAN</strong> oleh penyelenggara untuk keperluan penilaian tes yang sedang diadakan; segala bentuk penggunaan, penyebarluasan, atau pemanfaatan hasil tes di luar keperluan tersebut <strong>BUKAN MERUPAKAN TANGGUNG JAWAB PENYELENGGARA</strong>, serta wajib berdasarkan persetujuan tertulis dan ketentuan hukum yang berlaku.
-      </p>
-    </section>
+      <section class="disclaimer-alert" role="alert">
+        <div class="disclaimer-header">
+          <span class="disclaimer-icon">!</span>
+          <span class="disclaimer-title">DISCLAIMER &amp; BATASAN TANGGUNG JAWAB</span>
+        </div>
+        <p class="disclaimer-body">
+          Hasil tes ini <strong>HANYA</strong> merepresentasikan kondisi peserta pada saat ujian. Hasil ini <strong>HANYA DAPAT DIGUNAKAN</strong> oleh penyelenggara untuk keperluan penilaian tes; penggunaan di luar itu <strong>BUKAN TANGGUNG JAWAB PENYELENGGARA</strong> dan wajib berdasarkan persetujuan tertulis serta ketentuan hukum yang berlaku.
+        </p>
+      </section>
+    </div>
 
     <footer class="doc-footer">
-      <span>Halaman 2 dari 2 &bull; Confidential Assessment Report</span>
-      <span>Diterbitkan: {{created_at}}</span>
+      <span>{{nama_lengkap}} ({{participant_id}}) • Confidential Assessment Report</span>
+      <span>Diterbitkan: {{created_at}} • Kode: <strong>{{verification_code}}</strong></span>
     </footer>
   </div>
 

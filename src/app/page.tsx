@@ -146,11 +146,11 @@ function createPdfDocument(
   const statusClass = statusResult === 'LULUS' ? 'pass' : 'fail';
   const disc = report.disc;
   const ai = report.ai_analysis;
-  const aiFallback = report.ai_analysis_error
-    ? 'Analisis AI gagal diproses. Data skor tetap ditampilkan sebagai hasil utama.'
+  const aiUnavailableMessage = report.ai_analysis_error
+    ? 'Analisis AI belum tersedia. Data skor dan grafik pada halaman pertama tetap menjadi rujukan utama.'
     : report.ai_configured
-      ? 'Analisis AI tidak tersedia karena data kompetensi atau DISC belum tersedia.'
-      : 'Analisis AI belum dikonfigurasi. Tambahkan GEMINI_API_KEY atau OPENROUTER_API_KEY pada environment server.';
+      ? 'Analisis AI belum tersedia karena data kompetensi atau DISC belum lengkap.'
+      : 'Analisis AI belum diaktifkan; gunakan data skor dan grafik pada halaman pertama sebagai rujukan.';
   const verificationUrl = new URL(`/verify/${encodeURIComponent(participant.participant_id)}`, origin).toString();
   const verificationLink = new URL(verificationUrl);
   verificationLink.searchParams.set('token', report.verification_token);
@@ -167,15 +167,15 @@ function createPdfDocument(
     influence: disc ? `${formatPercentage(disc.influence)}%` : '—',
     steadiness: disc ? `${formatPercentage(disc.steadiness)}%` : '—',
     conscientiousness: disc ? `${formatPercentage(disc.conscientiousness)}%` : '—',
-    ai_disc_summary: ai?.disc_summary || (disc ? aiFallback : 'Data DISC belum tersedia pada hasil asesmen.'),
-    ai_disc_pros_html: createSafeList(ai?.disc_pros || [], aiFallback),
-    ai_disc_cons_html: createSafeList(ai?.disc_cons || [], aiFallback),
-    ai_strength_text: ai?.strength_text || aiFallback,
-    ai_strength_tagline: ai?.strength_tagline || 'Ringkasan berdasarkan data yang tersedia',
-    ai_weakness_text: ai?.weakness_text || aiFallback,
-    ai_weakness_tagline: ai?.weakness_tagline || 'Perlu dilengkapi dengan data asesmen',
-    ai_development_text: ai?.development_text || aiFallback,
-    ai_development_tagline: ai?.development_tagline || 'Rekomendasi pengembangan',
+    ai_disc_summary: ai?.disc_summary || (disc ? aiUnavailableMessage : 'Data DISC belum tersedia pada hasil asesmen.'),
+    ai_disc_pros_html: createSafeList(ai?.disc_pros || [], disc ? 'Ringkasan kekuatan perilaku belum tersedia.' : 'Data DISC belum tersedia.'),
+    ai_disc_cons_html: createSafeList(ai?.disc_cons || [], disc ? 'Ringkasan area perhatian belum tersedia.' : 'Data DISC belum tersedia.'),
+    ai_strength_text: ai?.strength_text || 'Lihat kategori dengan skor tertinggi pada halaman pertama untuk mengenali capaian utama.',
+    ai_strength_tagline: ai?.strength_tagline || 'Rujuk capaian skor tertinggi',
+    ai_weakness_text: ai?.weakness_text || 'Bandingkan skor subkategori pada halaman pertama; capaian relatif rendah bukan otomatis berarti buruk.',
+    ai_weakness_tagline: ai?.weakness_tagline || 'Tinjau capaian relatif',
+    ai_development_text: ai?.development_text || 'Pilih satu indikator untuk ditingkatkan, tetapkan target latihan, lalu evaluasi progres secara berkala.',
+    ai_development_tagline: ai?.development_tagline || 'Langkah pengembangan terukur',
     logo_perusahaan: new URL('/logo_perusahaan.svg', origin).toString(),
     verification_url: verificationUrl,
     verification_link: verificationLink.toString(),
@@ -203,7 +203,8 @@ function createPdfDocument(
   const wrapperCss = `
     html,body{margin:0;padding:0;background:#fff}
     #pdf-content{width:794px;margin:0 auto}
-    .pdf-page{width:210mm;height:297mm;min-height:297mm;max-height:297mm;overflow:hidden;box-sizing:border-box;page-break-after:always;break-after:page;margin:0 auto;background:#fff}
+    .pdf-page{width:210mm;height:297mm;min-height:297mm;max-height:297mm;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-start;page-break-after:always;break-after:page;margin:0 auto;background:#fff}
+    .pdf-page > .doc-footer{margin-top:auto;flex-shrink:0}
     .pdf-page:last-child{page-break-after:auto;break-after:auto}
   `;
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; font-src data:"><style>${safeCss}</style><style>${wrapperCss}</style></head><body><div id="pdf-content">${htmlFragment}</div></body></html>`;

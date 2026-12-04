@@ -31,8 +31,8 @@ const MIN_CHARS = 300;
 const MAX_CHARS = 450;
 const GEMINI_DEFAULT_MODEL = 'gemini-2.5-flash';
 const OPENROUTER_DEFAULT_FALLBACK_MODEL = 'openai/gpt-4o-mini';
-const PROVIDER_TIMEOUT_MS = 12_000;
-const TOTAL_TIMEOUT_MS = 48_000;
+const PROVIDER_TIMEOUT_MS = 8_000;
+const TOTAL_TIMEOUT_MS = 22_000;
 const MAX_OUTPUT_TOKENS = 2600;
 
 const systemInstruction = `Anda adalah analis asesmen kompetensi kerja untuk posisi pengemudi truk, kurir, dan logistik di Indonesia.
@@ -141,8 +141,8 @@ async function callGemini(input: AiAssessmentInput, model: string, timeoutMs: nu
     }), cache: 'no-store', signal: AbortSignal.timeout(timeoutMs),
   });
   const payload = await readJson(response);
-  const candidates = payload.candidates as Array<{ content?: { parts?: Array<{ text?: string }> } }> | undefined;
-  const text = candidates?.[0]?.content?.parts?.find((part) => typeof part.text === 'string')?.text;
+  const candidates = payload.candidates as Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> | undefined;
+  const text = candidates?.[0]?.content?.parts?.find((part) => typeof part.text === 'string' && !part.thought)?.text;
   if (!text) throw new Error('Gemini tidak mengembalikan teks analisis.');
   return parseReport(text);
 }

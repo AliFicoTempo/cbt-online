@@ -30,6 +30,26 @@ test('Gemini uses configured fallback model when primary fails', async (t) => {
   assert.deepEqual(result, report); assert.equal(urls.length, 2); assert.match(urls[1], /gemini-fallback-test/);
 });
 
+test('Gemini ignores thought parts and parses the generated report', async (t) => {
+  t.after(restore);
+  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.GEMINI_MODEL = 'gemini-thought-test';
+  delete process.env.OPENROUTER_API_KEY;
+  global.fetch = async () => new Response(JSON.stringify({
+    candidates: [{
+      content: {
+        parts: [
+          { text: 'Internal reasoning that is not JSON.', thought: true },
+          { text: JSON.stringify(report) },
+        ],
+      },
+    }],
+  }), { status: 200 });
+
+  const result = await generateAiAssessment(input);
+  assert.deepEqual(result, report);
+});
+
 test('OpenRouter is used as fallback and validates the 300-450 character sections', async (t) => {
   t.after(restore);
   process.env.GEMINI_API_KEY = 'gemini-key'; process.env.GEMINI_MODEL = 'gemini-fail-test';
